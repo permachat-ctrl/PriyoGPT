@@ -7,7 +7,7 @@
   grid-template-columns: 1.03fr 1fr;
   gap: 16px;
   padding-top: 71px;
-  padding-bottom: 59px;
+  padding-bottom: 36px;
   align-items: center;
   min-height: 638px;
   isolation: isolate;
@@ -164,11 +164,7 @@
   left: 8%;
   border-radius: 50%;
   background:
-    radial-gradient(
-      48% 46% at 34% 32%,
-      rgba(var(--accent-rgb), 0.26),
-      transparent 70%
-    ),
+    radial-gradient(48% 46% at 34% 32%, rgba(var(--accent-rgb), 0.26), transparent 70%),
     radial-gradient(42% 42% at 72% 66%, rgba(var(--aurora-b), 0.24), transparent 72%),
     radial-gradient(60% 58% at 52% 52%, var(--surface), transparent 78%);
   opacity: var(--ambient-opacity);
@@ -372,6 +368,214 @@
   margin-left: 12px;
   color: var(--muted);
 }
+/* Hero feature marquee */
+.hero-marquee {
+  position: relative;
+  padding-block: 10px 42px;
+  overflow: hidden;
+  max-width: 100%;
+  animation: arrive 0.7s var(--ease) 220ms both;
+}
+.hero-marquee-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  margin-bottom: 20px;
+}
+.hero-marquee-header-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+.hero-marquee-title {
+  font-size: clamp(24px, 2.4vw, 31px);
+  line-height: 1.18;
+}
+.hero-marquee-sub {
+  font-size: 11px;
+  line-height: 1.7;
+  color: var(--muted);
+  max-width: 44ch;
+}
+.marquee-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+}
+.marquee-viewport {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  padding-block: 6px;
+  mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent);
+}
+.marquee-track {
+  display: flex;
+  width: max-content;
+  will-change: transform;
+}
+.marquee-track--left {
+  animation: marquee-scroll-left 48s linear infinite;
+}
+.marquee-track--right {
+  animation: marquee-scroll-right 54s linear infinite;
+}
+.marquee-viewport:hover .marquee-track {
+  animation-play-state: paused;
+}
+.marquee-group {
+  display: flex;
+  flex-shrink: 0;
+  gap: 16px;
+  padding-right: 16px;
+}
+.marquee-card {
+  position: relative;
+  isolation: isolate;
+  width: 298px;
+  flex-shrink: 0;
+  padding: 17px 19px 18px;
+  border-radius: 20px;
+  overflow: hidden;
+  box-shadow:
+    inset 0 1px 0 rgba(var(--reflection-rgb), 0.55),
+    0 20px 40px -28px rgba(var(--shadow-rgb), 0.42);
+  transition:
+    transform 0.35s var(--ease),
+    border-color 0.35s var(--ease),
+    box-shadow 0.35s var(--ease);
+}
+.marquee-card::before {
+  content: '';
+  position: absolute;
+  inset: -45% -20% auto;
+  height: 85%;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(
+    55% 60% at 30% 25%,
+    rgba(var(--accent-rgb), 0.14),
+    rgba(var(--aurora-b), 0.1) 48%,
+    transparent 74%
+  );
+  opacity: 0;
+  transition: opacity 0.4s var(--ease);
+}
+.marquee-card:hover {
+  transform: translateY(-3px);
+  border-color: rgba(var(--accent-rgb), 0.24);
+  box-shadow:
+    inset 0 1px 0 rgba(var(--reflection-rgb), 0.65),
+    0 26px 48px -26px rgba(var(--shadow-rgb), 0.52);
+}
+.marquee-card:hover::before {
+  opacity: 1;
+}
+.marquee-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.marquee-card-icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background:
+    linear-gradient(150deg, rgba(var(--reflection-rgb), 0.7), transparent 70%),
+    rgba(var(--accent-rgb), 0.1);
+  border: 1px solid rgba(var(--accent-rgb), 0.12);
+  color: var(--accent);
+}
+.marquee-card-tag {
+  font-size: 8px;
+  font-weight: var(--weight-medium);
+  letter-spacing: 0.13em;
+  color: var(--muted);
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(var(--accent-rgb), 0.12);
+  background: rgba(var(--glass-rgb), 0.38);
+}
+.marquee-card h3 {
+  margin-top: 13px;
+  font-size: 16px;
+  letter-spacing: -0.025em;
+  color: var(--ink);
+}
+.marquee-card p {
+  margin-top: 6px;
+  font-size: 11px;
+  line-height: 1.65;
+  color: var(--muted);
+}
+@keyframes marquee-scroll-left {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+@keyframes marquee-scroll-right {
+  from {
+    transform: translate3d(-50%, 0, 0);
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .marquee-viewport {
+    mask-image: none;
+    -webkit-mask-image: none;
+    width: min(1200px, calc(100% - 112px));
+    margin-inline: auto;
+  }
+  .marquee-track {
+    width: 100%;
+    transform: none !important;
+  }
+  .marquee-group {
+    width: 100%;
+    flex-wrap: wrap;
+    padding-right: 0;
+  }
+  .marquee-group[aria-hidden='true'] {
+    display: none;
+  }
+  .marquee-card {
+    flex: 1 1 240px;
+    width: auto;
+  }
+}
+:root[data-motion='reduced'] .marquee-viewport {
+  mask-image: none;
+  -webkit-mask-image: none;
+  width: min(1200px, calc(100% - 112px));
+  margin-inline: auto;
+}
+:root[data-motion='reduced'] .marquee-track {
+  width: 100%;
+  transform: none !important;
+}
+:root[data-motion='reduced'] .marquee-group {
+  width: 100%;
+  flex-wrap: wrap;
+  padding-right: 0;
+}
+:root[data-motion='reduced'] .marquee-group[aria-hidden='true'] {
+  display: none;
+}
+:root[data-motion='reduced'] .marquee-card {
+  flex: 1 1 240px;
+  width: auto;
+}
 .intro-strip {
   position: relative;
   display: flex;
@@ -440,8 +644,7 @@
   border: 1px solid rgba(var(--accent-rgb), 0.1);
   border-radius: 24px;
   background:
-    linear-gradient(168deg, rgba(var(--reflection-rgb), 0.34), transparent 46%),
-    var(--card-tint);
+    linear-gradient(168deg, rgba(var(--reflection-rgb), 0.34), transparent 46%), var(--card-tint);
   padding: 0 25px 25px;
   overflow: hidden;
   box-shadow:
@@ -492,12 +695,7 @@
   left: 12%;
   right: 12%;
   height: 1px;
-  background: linear-gradient(
-    90deg,
-    transparent,
-    rgba(var(--accent-rgb), 0.16),
-    transparent
-  );
+  background: linear-gradient(90deg, transparent, rgba(var(--accent-rgb), 0.16), transparent);
 }
 .card-index {
   display: inline-block;
@@ -656,8 +854,7 @@
   align-items: center;
   gap: 40px;
   background:
-    linear-gradient(115deg, rgba(var(--reflection-rgb), 0.3), transparent 52%),
-    var(--surface);
+    linear-gradient(115deg, rgba(var(--reflection-rgb), 0.3), transparent 52%), var(--surface);
   border: 1px solid rgba(var(--accent-rgb), 0.14);
   border-radius: 28px;
   padding: 45px 48px;
@@ -1209,6 +1406,15 @@
   .hero-description {
     font-size: 12px;
   }
+  .hero-marquee {
+    padding-block: 8px 34px;
+  }
+  .marquee-card {
+    width: 276px;
+  }
+  :root[data-motion='reduced'] .marquee-viewport {
+    width: calc(100% - 72px);
+  }
   .intro-strip > div {
     gap: 18px;
   }
@@ -1429,6 +1635,38 @@
     bottom: -3px;
     left: 8px;
     font-size: 5px;
+  }
+  .hero-marquee {
+    padding-block: 10px 28px;
+  }
+  .hero-marquee-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+  .hero-marquee-sub {
+    font-size: 12px;
+  }
+  .marquee-viewport {
+    mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent);
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent);
+  }
+  .marquee-card {
+    width: 256px;
+    padding: 15px 16px 16px;
+  }
+  .marquee-card h3 {
+    font-size: 15px;
+  }
+  .marquee-card p {
+    font-size: 12px;
+  }
+  :root[data-motion='reduced'] .marquee-viewport {
+    width: calc(100% - 40px);
+  }
+  :root[data-motion='reduced'] .marquee-card {
+    width: auto;
   }
   .intro-strip {
     flex-wrap: wrap;
@@ -1677,5 +1915,18 @@
     padding: 20px;
     left: 15px;
     right: 15px;
+  }
+}
+@media (prefers-reduced-motion: reduce) and (max-width: 1100px) {
+  .marquee-viewport {
+    width: calc(100% - 72px);
+  }
+}
+@media (prefers-reduced-motion: reduce) and (max-width: 760px) {
+  .marquee-viewport {
+    width: calc(100% - 40px);
+  }
+  .marquee-card {
+    width: auto;
   }
 }

@@ -10,6 +10,7 @@ import {
   Sparkle,
 } from 'lucide-react';
 import { GlassBloom } from '../components/GlassBloom';
+import { FeatureMarquee } from '../components/FeatureMarquee';
 import { GlassButton } from '../components/ui/GlassButton';
 import { Logo } from '../components/ui/Logo';
 import { AppLink } from '../components/ui/AppLink';
@@ -127,6 +128,8 @@ export function HomePage() {
           </span>
         </div>
       </section>
+
+      <FeatureMarquee />
 
       <div className="intro-strip container" data-reveal>
         <span>Considered in every detail.</span>

@@ -7,6 +7,9 @@ test('pages render, navigation works, and browser history restores a route', asy
   await page.goto('/');
   await expect(page).toHaveTitle('PriyoGPT — Your space for AI conversations');
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Your questions.');
+  const marquee = page.getByRole('region', { name: 'Crafted for thoughtful conversations.' });
+  await expect(marquee).toBeVisible();
+  await expect(marquee.getByRole('heading', { level: 3 })).toHaveCount(12);
   await page.getByRole('link', { name: 'Explore chat features' }).click();
   await expect(page).toHaveURL(/#experience$/);
   await expect(page.locator('#experience')).toBeFocused();
@@ -67,8 +70,10 @@ test('reduced motion follows both the device and explicit preference', async ({ 
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
   await expect(page.locator('.sculpture-stage')).toHaveCSS('animation-name', 'none');
+  await expect(page.locator('.marquee-group[aria-hidden="true"]').first()).toBeHidden();
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await expect(page.locator('.sculpture-stage')).toHaveCSS('animation-name', 'float');
+  await expect(page.locator('.marquee-group[aria-hidden="true"]').first()).toBeVisible();
   await page.goto('/appearance');
   await page.getByRole('switch', { name: 'Less motion' }).click();
   await expect(page.locator('.appearance-preview > .glass-bloom')).toHaveCSS(
