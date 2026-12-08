@@ -1,0 +1,11 @@
+Anthropic Sans Text and Anthropic Sans Display
+
+Copyright 2025 Anthropic PBC
+Manufacturer: BSPK LLC
+Designer: BSPK x Geist x Anthropic
+Vendor URL: bspk.xyz
+Font version: 25.324
+
+This notice reproduces attribution from the supplied font files. It is not a
+license grant. Use, web embedding, hosting and redistribution are governed by
+the applicable license or permission from the rights holder.

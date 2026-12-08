@@ -1,0 +1,131 @@
+:root {
+  font-family: var(--font-ui);
+  color: var(--ink);
+  background: var(--page);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  color-scheme: light;
+
+  --page: #fbf8f1;
+  --surface: #f5efe0;
+  --surface-deep: #ebe0c6;
+  --ink: #362d1b;
+  --muted: #685b42;
+  --accent: #856114;
+  --accent-dark: #6e4f0e;
+  --accent-rgb: 133, 97, 20;
+  --line: #e8dec6;
+  --glass-rgb: 255, 255, 255;
+  --glass-edge-rgb: 255, 255, 255;
+  --reflection-rgb: 255, 255, 255;
+  --reflection: rgb(var(--reflection-rgb));
+  --shadow-rgb: var(--accent-rgb);
+  --on-accent: #fff;
+  --on-ink: #fff;
+  --control-thumb: #fff;
+  --control-edge: #fff;
+  --control-track-edge: #eee;
+  --control-thumb-end: #faf6eb;
+  --avatar-surface: #efe3ca;
+  --avatar-ink: #6b5328;
+  --avatar-shadow: #67533d0d;
+  --overlay: rgba(42, 34, 20, 0.22);
+  --status-pending: #b58c42;
+  --status-connected: #856114;
+  --sculpture-reflection: #fffdf7;
+  --sculpture-highlight: #fdf7e2;
+  --sculpture-light: #f3e1ab;
+  --sculpture-mid: #cfa854;
+  --sculpture-dark: #9b7422;
+  --sculpture-shadow: #7a5b1a;
+  --glass-alpha: 0.475;
+  --glass-blur: 24.8px;
+  --ambient-opacity: 0.74;
+  /* Ambient light and surface depth for the aurora glass atmosphere. */
+  --aurora-a: 224, 184, 98;
+  --aurora-b: 235, 208, 148;
+  --aurora-c: 184, 142, 58;
+  --aurora-opacity: 0.5;
+  --header-glass: rgba(251, 248, 241, 0.9);
+  --card-tint: rgba(255, 253, 247, 0.62);
+  --card-glow: rgba(133, 97, 20, 0.16);
+  /* Supplied, licensed Anthropic Sans optical families share the existing roles. */
+  --font-ui: 'Anthropic Sans Text', 'Segoe UI', Arial, sans-serif;
+  --font-display: 'Anthropic Sans Display', 'Anthropic Sans Text', 'Segoe UI', Arial, sans-serif;
+  --font-editorial: var(--font-ui);
+  --font-code:
+    'JetBrains Mono Variable', 'JetBrains Mono', 'Cascadia Code', Consolas, 'SFMono-Regular',
+    monospace;
+  --serif: var(--font-editorial);
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-display: 500;
+  --tracking-ui: -0.011em;
+  --tracking-heading: -0.035em;
+  --tracking-subheading: -0.02em;
+  --tracking-label: 0.1em;
+  --tracking-brand: -0.045em;
+  --tracking-editorial: -0.02em;
+  --tracking-prose: -0.005em;
+  --leading-ui: 1.5;
+  --leading-heading: 1.15;
+  --leading-subheading: 1.4;
+  --leading-prose: 1.8;
+  --leading-code: 1.75;
+  --space-paragraph: 1em;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --shadow-soft: 0 8px 24px rgba(48, 39, 60, 0.04);
+  --shadow-glass:
+    0 8px 32px rgba(64, 50, 78, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.35);
+}
+
+/* Golden retains the same materials and accents in both modes. */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --page: #1b1812;
+  --surface: #252017;
+  --surface-deep: #362e20;
+  --ink: #f2ead8;
+  --muted: #c7bba1;
+  --accent: #e0ba66;
+  --accent-dark: #ebd08d;
+  --accent-rgb: 224, 186, 102;
+  --line: #3e3525;
+  --glass-rgb: 37, 32, 23;
+  --glass-edge-rgb: 112, 92, 52;
+  --reflection-rgb: 148, 125, 78;
+  --shadow-rgb: 0, 0, 0;
+  --on-accent: #231b0b;
+  --on-ink: #1b1812;
+  --control-thumb: #ebd08d;
+  --control-edge: #b5934c;
+  --control-track-edge: #5e5038;
+  --control-thumb-end: #b5934c;
+  --avatar-surface: #3d3221;
+  --avatar-ink: #ebd7b2;
+  --avatar-shadow: #00000026;
+  --overlay: rgba(10, 8, 5, 0.6);
+  --status-pending: #cfa85c;
+  --status-connected: #e0ba66;
+  --sculpture-highlight: #f0d38a;
+  --sculpture-light: #c9a24f;
+  --sculpture-mid: #8f6d27;
+  --sculpture-dark: #4f3b14;
+  --sculpture-shadow: #090704;
+  --sculpture-reflection: #fae7b4;
+  --shadow-soft: 0 8px 24px rgba(0, 0, 0, 0.12);
+  --shadow-glass:
+    0 8px 32px rgba(0, 0, 0, 0.2), inset 0 1px 0 rgba(224, 186, 102, 0.12),
+    inset 0 -1px 0 rgba(224, 186, 102, 0.04);
+  --aurora-a: 184, 140, 56;
+  --aurora-b: 146, 106, 48;
+  --aurora-c: 120, 88, 34;
+  --aurora-opacity: 0.42;
+  --header-glass: rgba(27, 24, 18, 0.88);
+  --card-tint: rgba(37, 32, 23, 0.55);
+  --card-glow: rgba(224, 186, 102, 0.14);
+}

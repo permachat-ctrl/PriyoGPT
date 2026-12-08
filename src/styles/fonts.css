@@ -1,0 +1,184 @@
+/* Self-hosted Anthropic Sans supplied by the user, who confirmed web embedding
+   and self-hosting rights on November 18, 2026. The original OTF files are
+   unmodified. Each static face declares its actual weight and style.
+   font-display: swap keeps text visible while the local font loads.
+   JetBrains Mono remains the OFL-licensed code family. See docs/TYPOGRAPHY.md. */
+@import '@fontsource-variable/jetbrains-mono/index.css';
+@import '@fontsource-variable/jetbrains-mono/wght-italic.css';
+
+@font-face {
+  font-family: 'Anthropic Sans Display';
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../assets/fonts/anthropic-sans/AnthropicSans-Display-RegularItalic-Static.otf')
+    format('opentype');
+}
+
+@font-face {
+  font-family: 'Anthropic Sans Display';
+  font-style: italic;
+  font-weight: 500;
+  font-display: swap;
+  src: url('../assets/fonts/anthropic-sans/AnthropicSans-Display-MediumItalic-Static.otf')
+    format('opentype');
+}
+
+@font-face {
+  font-family: 'Anthropic Sans Display';
+  font-style: italic;
+  font-weight: 700;
+  font-display: swap;
+  src: url('../assets/fonts/anthropic-sans/AnthropicSans-Display-BoldItalic-Static.otf')
+    format('opentype');
+}
+
+@font-face {
+  font-family: 'Anthropic Sans Display';
+  font-style: italic;
+  font-weight: 800;
+  font-display: swap;
+  src: url('../assets/fonts/anthropic-sans/AnthropicSans-Display-ExtraboldItalic-Static.otf')
+    format('opentype');
+}
+
+@font-face {
+  font-family: 'Anthropic Sans Display';
+  font-style: normal;
+  font-weight: 300;
+  font-display: swap;
+  src: url('../assets/fonts/anthropic-sans/AnthropicSans-Display-Light-Static.otf')
+    format('opentype');
+}
+
+@font-face {
+  font-family: 'Anthropic Sans Display';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../assets/fonts/anthropic-sans/AnthropicSans-Display-Regular-Static.otf')
+    format('opentype');
+}
+
+@font-face {
+  font-family: 'Anthropic Sans Display';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('../assets/fonts/anthropic-sans/AnthropicSans-Display-Medium-Static.otf')
+    format('opentype');
+}
+
+@font-face {
+  font-family: 'Anthropic Sans Display';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('../assets/fonts/anthropic-sans/AnthropicSans-Display-Semibold-Static.otf')
+    format('opentype');
+}
+
+@font-face {
+  font-family: 'Anthropic Sans Display';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('../assets/fonts/anthropic-sans/AnthropicSans-Display-Bold-Static.otf')
+    format('opentype');
+}
+
+@font-face {
+  font-family: 'Anthropic Sans Display';
+  font-style: normal;
+  font-weight: 800;
+  font-display: swap;
+  src: url('../assets/fonts/anthropic-sans/AnthropicSans-Display-Extrabold-Static.otf')
+    format('opentype');
+}
+
+@font-face {
+  font-family: 'Anthropic Sans Text';
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../assets/fonts/anthropic-sans/AnthropicSans-Text-RegularItalic-Static.otf')
+    format('opentype');
+}
+
+@font-face {
+  font-family: 'Anthropic Sans Text';
+  font-style: italic;
+  font-weight: 500;
+  font-display: swap;
+  src: url('../assets/fonts/anthropic-sans/AnthropicSans-Text-MediumItalic-Static.otf')
+    format('opentype');
+}
+
+@font-face {
+  font-family: 'Anthropic Sans Text';
+  font-style: italic;
+  font-weight: 700;
+  font-display: swap;
+  src: url('../assets/fonts/anthropic-sans/AnthropicSans-Text-BoldItalic-Static.otf')
+    format('opentype');
+}
+
+@font-face {
+  font-family: 'Anthropic Sans Text';
+  font-style: italic;
+  font-weight: 800;
+  font-display: swap;
+  src: url('../assets/fonts/anthropic-sans/AnthropicSans-Text-ExtraboldItalic-Static.otf')
+    format('opentype');
+}
+
+@font-face {
+  font-family: 'Anthropic Sans Text';
+  font-style: normal;
+  font-weight: 300;
+  font-display: swap;
+  src: url('../assets/fonts/anthropic-sans/AnthropicSans-Text-Light-Static.otf') format('opentype');
+}
+
+@font-face {
+  font-family: 'Anthropic Sans Text';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../assets/fonts/anthropic-sans/AnthropicSans-Text-Regular-Static.otf')
+    format('opentype');
+}
+
+@font-face {
+  font-family: 'Anthropic Sans Text';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('../assets/fonts/anthropic-sans/AnthropicSans-Text-Medium-Static.otf') format('opentype');
+}
+
+@font-face {
+  font-family: 'Anthropic Sans Text';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('../assets/fonts/anthropic-sans/AnthropicSans-Text-Semibold-Static.otf')
+    format('opentype');
+}
+
+@font-face {
+  font-family: 'Anthropic Sans Text';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('../assets/fonts/anthropic-sans/AnthropicSans-Text-Bold-Static.otf') format('opentype');
+}
+
+@font-face {
+  font-family: 'Anthropic Sans Text';
+  font-style: normal;
+  font-weight: 800;
+  font-display: swap;
+  src: url('../assets/fonts/anthropic-sans/AnthropicSans-Text-Extrabold-Static.otf')
+    format('opentype');
+}

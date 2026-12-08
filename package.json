@@ -1,0 +1,60 @@
+{
+  "name": "priyogpt",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "PriyoGPT, a premium AI conversation interface by Priyojit Sarkar.",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "dev:web": "vite --host 127.0.0.1",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview --host 127.0.0.1",
+    "lint": "eslint . --max-warnings 0",
+    "test": "npm run test:unit && npm run test:backend && playwright test",
+    "test:ui": "playwright test --ui",
+    "check": "npm run lint && npm run build && npm test",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test:unit": "node --experimental-strip-types --test tests/unit/chat-store.test.ts",
+    "dev:api": "node --env-file-if-exists=.env --watch server/index.ts",
+    "start": "node --env-file-if-exists=.env server/index.ts",
+    "start:api": "node --env-file-if-exists=.env server/index.ts",
+    "admin:promote": "node --env-file-if-exists=.env server/admin.ts",
+    "test:backend": "node --test --test-isolation=none tests/backend/*.test.ts"
+  },
+  "dependencies": {
+    "@fastify/cookie": "^11.1.5",
+    "@fastify/helmet": "^13.2.0",
+    "@fontsource-variable/inter": "^5.3.0",
+    "@fontsource-variable/jetbrains-mono": "^5.3.0",
+    "@fontsource-variable/manrope": "^5.3.0",
+    "@fontsource-variable/source-serif-4": "^5.3.1",
+    "@fontsource/instrument-serif": "^5.3.0",
+    "fastify": "^5.12.8",
+    "lucide-react": "0.468.0",
+    "react": "19.2.8",
+    "react-dom": "19.2.8",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.0",
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "1.63.0",
+    "@types/node": "24.19.2",
+    "@types/react": "19.2.18",
+    "@types/react-dom": "19.2.3",
+    "@vitejs/plugin-react": "5.2.0",
+    "eslint": "^10.4.0",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "eslint-plugin-react-refresh": "0.5.2",
+    "globals": "16.4.0",
+    "prettier": "^3.9.10",
+    "typescript": "5.9.3",
+    "typescript-eslint": "^8.71.0",
+    "vite": "8.3.4"
+  },
+  "engines": {
+    "node": ">=24.0.0"
+  }
+}

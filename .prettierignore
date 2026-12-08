@@ -1,0 +1,10 @@
+node_modules
+dist
+.cache
+test-results
+playwright-report
+package-lock.json
+*.tsbuildinfo
+.data
+.env
+.env.*

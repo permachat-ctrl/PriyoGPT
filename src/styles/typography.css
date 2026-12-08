@@ -1,0 +1,258 @@
+/* Typography overrides only. Component geometry, surfaces and motion stay in
+   their existing stylesheets. Font families and metrics live in tokens.css. */
+body {
+  font-weight: var(--weight-regular);
+  letter-spacing: var(--tracking-ui);
+  font-optical-sizing: auto;
+  font-kerning: normal;
+}
+
+button,
+input,
+textarea,
+select {
+  font-family: var(--font-ui);
+  font-weight: var(--weight-regular);
+  letter-spacing: var(--tracking-ui);
+  font-optical-sizing: auto;
+}
+
+strong,
+b {
+  font-weight: var(--weight-semibold);
+}
+
+/* The display family is reserved for prominent page and section headings.
+   Smaller headings and functional UI headings keep the interface family. */
+h1,
+h2 {
+  font-family: var(--font-display);
+  font-weight: var(--weight-display);
+  letter-spacing: var(--tracking-heading);
+  line-height: var(--leading-heading);
+}
+
+h3,
+h4,
+h5,
+h6 {
+  font-family: var(--font-ui);
+  font-weight: var(--weight-medium);
+  letter-spacing: var(--tracking-subheading);
+  line-height: var(--leading-subheading);
+}
+
+.hero h1,
+.about-copy h1,
+.page-heading h1,
+.chat-welcome h1,
+.not-found h1 {
+  font-weight: var(--weight-display);
+  letter-spacing: var(--tracking-heading);
+  line-height: var(--leading-heading);
+}
+
+.brand {
+  font-family: var(--font-ui);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-brand);
+}
+
+.brand-light {
+  font-weight: var(--weight-regular);
+}
+
+.button,
+.text-link,
+.desktop-nav a,
+.mobile-nav a,
+.workspace-title,
+.model-selector-value,
+.model-selector-name,
+.account-fields label,
+.slider-heading label,
+.toggle-field label,
+.message-author,
+.message-action,
+.floating-palette strong,
+.intro-strip > span {
+  font-weight: var(--weight-medium);
+  letter-spacing: var(--tracking-ui);
+}
+
+.eyebrow,
+.history-heading,
+.model-selector-heading,
+.card-index,
+.workspace-title > span {
+  font-weight: var(--weight-medium);
+  letter-spacing: var(--tracking-label);
+}
+
+.history-link,
+.sidebar-footer > nav a {
+  font-weight: var(--weight-regular);
+  letter-spacing: var(--tracking-ui);
+}
+
+.history-link.is-active,
+.usage-label strong,
+.creator-avatar,
+.message-avatar {
+  font-weight: var(--weight-medium);
+}
+
+/* These semantic headings describe controls, profiles, or response status. */
+.control-section h2,
+.creator-card-info h2,
+.connection-message h2 {
+  font-family: var(--font-ui);
+  font-weight: var(--weight-medium);
+  letter-spacing: var(--tracking-subheading);
+  line-height: var(--leading-ui);
+}
+
+.history-group-label {
+  font-family: var(--font-ui);
+  font-weight: var(--weight-medium);
+  letter-spacing: var(--tracking-ui);
+  line-height: var(--leading-ui);
+}
+
+p {
+  letter-spacing: var(--tracking-prose);
+}
+
+.hero-description,
+.page-heading > p,
+.about-copy > p,
+.value-grid article > p,
+.principle-card > p,
+.preview-glass-card p,
+.account-card p {
+  line-height: var(--leading-prose);
+}
+
+/* Ordinary emphasis stays in its surrounding family, including nested emphasis
+   in replies and quotes. Display accents use genuine display italic faces. */
+em {
+  font-family: inherit;
+  font-weight: inherit;
+  font-style: italic;
+  letter-spacing: inherit;
+}
+
+.hero h1 em,
+.about-copy h1 em,
+.page-heading h1 em,
+.section-heading h2 em,
+.closing-inner h2 em,
+.preview-glass-card h2 em,
+.chat-welcome h1 em,
+.not-found h1 em {
+  font-family: var(--font-display);
+  font-weight: var(--weight-regular);
+  font-optical-sizing: auto;
+  letter-spacing: var(--tracking-editorial);
+}
+
+.floating-note p > span {
+  font-family: var(--font-ui);
+  font-weight: var(--weight-regular);
+  letter-spacing: var(--tracking-editorial);
+}
+
+.about-signoff p {
+  font-family: var(--font-editorial);
+  font-weight: var(--weight-regular);
+  letter-spacing: 0;
+}
+
+/* Keep the composer and its invisible measurement twin exactly in sync.
+   Existing responsive sizes and the 26px line height remain in chat.css. */
+.chat-composer textarea,
+.composer-input-measure {
+  font-family: var(--font-ui);
+  font-weight: var(--weight-regular);
+  letter-spacing: var(--tracking-ui);
+  font-optical-sizing: auto;
+}
+
+.message-body {
+  font-family: var(--font-ui);
+  font-weight: var(--weight-regular);
+  line-height: var(--leading-prose);
+  letter-spacing: var(--tracking-prose);
+}
+
+.message-markdown p {
+  letter-spacing: inherit;
+  line-height: inherit;
+  margin-block-end: var(--space-paragraph);
+}
+
+.message-markdown :is(h1, h2, h3, h4, h5, h6) {
+  font-family: var(--font-ui);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-subheading);
+  line-height: var(--leading-subheading);
+}
+
+.message-markdown strong,
+.message-table-wrap th {
+  font-weight: var(--weight-semibold);
+}
+
+.message-markdown em {
+  font-family: inherit;
+  font-weight: inherit;
+  font-style: italic;
+  letter-spacing: inherit;
+}
+
+.message-markdown blockquote {
+  font-family: var(--font-editorial);
+  font-weight: var(--weight-regular);
+  letter-spacing: 0;
+  line-height: var(--leading-prose);
+}
+
+code,
+pre,
+kbd,
+samp,
+.message-markdown code,
+.message-code-block pre,
+.keyboard-hint kbd {
+  font-family: var(--font-code);
+  font-weight: var(--weight-regular);
+  letter-spacing: 0;
+  font-variant-ligatures: none;
+}
+
+.message-code-block pre {
+  line-height: var(--leading-code);
+}
+
+.message-code-toolbar,
+.message-code-toolbar button {
+  font-family: var(--font-ui);
+  letter-spacing: var(--tracking-ui);
+  line-height: var(--leading-ui);
+}
+
+/* Keep counters and usage figures stable as values update. */
+.history-count,
+.control-number,
+.slider-heading output,
+.character-count,
+.usage-label strong,
+.usage-details dd {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+}
+
+/* The reply's existing first/last-child paragraph spacing remains intact. */
+.message-markdown > :last-child {
+  margin-bottom: 0;
+}
