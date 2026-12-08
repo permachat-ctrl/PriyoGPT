@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type PointerEvent as ReactPointerEvent } from 'react';
 import {
   ArrowDown,
   ArrowRight,
@@ -17,9 +17,30 @@ import { AppLink } from '../components/ui/AppLink';
 import { goldenPalette } from '../lib/preferences';
 import { useReveal } from '../lib/useReveal';
 
+function clamp(value: number, min: number, max: number) {
+  return Math.min(max, Math.max(min, value));
+}
+
+function isReducedMotion() {
+  return (
+    document.documentElement.dataset.motion === 'reduced' ||
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
+}
+
+function updatePrincipleGlow(event: ReactPointerEvent<HTMLElement>) {
+  const card = event.currentTarget;
+  const bounds = card.getBoundingClientRect();
+  if (!bounds.width || !bounds.height) return;
+  card.style.setProperty('--mx', `${((event.clientX - bounds.left) / bounds.width) * 100}%`);
+  card.style.setProperty('--my', `${((event.clientY - bounds.top) / bounds.height) * 100}%`);
+}
+
 export function HomePage() {
   const page = useRef<HTMLDivElement>(null);
   const hero = useRef<HTMLElement>(null);
+  const experience = useRef<HTMLElement>(null);
+  const closing = useRef<HTMLElement>(null);
   useReveal(page);
 
   useEffect(() => {
@@ -31,25 +52,107 @@ export function HomePage() {
       frame = requestAnimationFrame(() => {
         const bounds = node.getBoundingClientRect();
         if (!bounds.width || !bounds.height) return;
-        node.style.setProperty(
-          '--hero-x',
-          `${((event.clientX - bounds.left) / bounds.width) * 100}%`,
-        );
-        node.style.setProperty(
-          '--hero-y',
-          `${((event.clientY - bounds.top) / bounds.height) * 100}%`,
-        );
+        const rx = (event.clientX - bounds.left) / bounds.width;
+        const ry = (event.clientY - bounds.top) / bounds.height;
+        node.style.setProperty('--hero-x', `${rx * 100}%`);
+        node.style.setProperty('--hero-y', `${ry * 100}%`);
+        if (isReducedMotion()) {
+          node.style.setProperty('--hero-px', '0');
+          node.style.setProperty('--hero-py', '0');
+          return;
+        }
+        node.style.setProperty('--hero-px', `${clamp((rx - 0.5) * 2, -1, 1).toFixed(4)}`);
+        node.style.setProperty('--hero-py', `${clamp((ry - 0.5) * 2, -1, 1).toFixed(4)}`);
       });
     };
+    const resetPointer = () => {
+      node.style.setProperty('--hero-px', '0');
+      node.style.setProperty('--hero-py', '0');
+    };
     node.addEventListener('pointermove', track);
+    node.addEventListener('pointerleave', resetPointer);
     return () => {
       node.removeEventListener('pointermove', track);
+      node.removeEventListener('pointerleave', resetPointer);
+      cancelAnimationFrame(frame);
+    };
+  }, []);
+
+  useEffect(() => {
+    const root = page.current;
+    if (!root) return;
+    let frame = 0;
+
+    const updateScroll = () => {
+      frame = 0;
+      const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+      const pageProgress = clamp(window.scrollY / maxScroll, 0, 1);
+      root.style.setProperty('--page-scroll', pageProgress.toFixed(4));
+
+      if (isReducedMotion()) {
+        hero.current?.style.setProperty('--hero-progress', '0');
+        root.style.setProperty('--marquee-scroll', '0');
+        experience.current?.style.setProperty('--experience-scroll', '0.5');
+        closing.current?.style.setProperty('--closing-progress', '0');
+        return;
+      }
+
+      if (hero.current) {
+        const heroBounds = hero.current.getBoundingClientRect();
+        const heroProgress = clamp(-heroBounds.top / Math.max(1, heroBounds.height), 0, 1);
+        hero.current.style.setProperty('--hero-progress', heroProgress.toFixed(4));
+      }
+
+      const marqueeEl = root.querySelector<HTMLElement>('.hero-marquee');
+      if (marqueeEl) {
+        const marqueeBounds = marqueeEl.getBoundingClientRect();
+        const centerOffset =
+          window.innerHeight * 0.5 - (marqueeBounds.top + marqueeBounds.height * 0.5);
+        const marqueeScroll = clamp(centerOffset / Math.max(1, window.innerHeight * 0.75), -1, 1);
+        root.style.setProperty('--marquee-scroll', marqueeScroll.toFixed(4));
+      }
+
+      if (experience.current) {
+        const expBounds = experience.current.getBoundingClientRect();
+        const expProgress = clamp(
+          (window.innerHeight - expBounds.top) / Math.max(1, window.innerHeight + expBounds.height),
+          0,
+          1,
+        );
+        experience.current.style.setProperty('--experience-scroll', expProgress.toFixed(4));
+      }
+
+      if (closing.current) {
+        const closingBounds = closing.current.getBoundingClientRect();
+        const closingProgress = clamp(
+          1 - closingBounds.top / Math.max(1, window.innerHeight),
+          0,
+          1,
+        );
+        closing.current.style.setProperty('--closing-progress', closingProgress.toFixed(4));
+      }
+    };
+
+    const onScroll = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(updateScroll);
+    };
+
+    updateScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
       cancelAnimationFrame(frame);
     };
   }, []);
 
   return (
-    <div ref={page}>
+    <div ref={page} className="home-page">
+      <div className="scroll-progress" aria-hidden="true">
+        <span className="scroll-progress-fill" />
+      </div>
       <section ref={hero} className="hero container" aria-labelledby="hero-heading">
         <div className="hero-copy">
           <div className="eyebrow">
@@ -150,6 +253,7 @@ export function HomePage() {
       </div>
 
       <section
+        ref={experience}
         id="experience"
         className="experience-section container"
         tabIndex={-1}
@@ -169,7 +273,12 @@ export function HomePage() {
           </p>
         </div>
         <div className="principle-grid">
-          <article className="principle-card" data-reveal data-reveal-delay="0">
+          <article
+            className="principle-card"
+            data-reveal
+            data-reveal-delay="0"
+            onPointerMove={updatePrincipleGlow}
+          >
             <div className="feature-illustration illustration-space" aria-hidden="true">
               <div className="space-square space-square-back" />
               <div className="space-square space-square-front">
@@ -184,7 +293,12 @@ export function HomePage() {
               add a new line when you need more room.
             </p>
           </article>
-          <article className="principle-card" data-reveal data-reveal-delay="1">
+          <article
+            className="principle-card"
+            data-reveal
+            data-reveal-delay="1"
+            onPointerMove={updatePrincipleGlow}
+          >
             <div className="feature-illustration illustration-glass" aria-hidden="true">
               <div className="glass-swatch swatch-back" />
               <div className="glass-swatch swatch-middle" />
@@ -199,7 +313,12 @@ export function HomePage() {
               saved in this browser, ready when you return.
             </p>
           </article>
-          <article className="principle-card" data-reveal data-reveal-delay="2">
+          <article
+            className="principle-card"
+            data-reveal
+            data-reveal-delay="2"
+            onPointerMove={updatePrincipleGlow}
+          >
             <div className="feature-illustration illustration-personal" aria-hidden="true">
               <div className="mini-control glass">
                 <SlidersHorizontal size={18} />
@@ -227,7 +346,7 @@ export function HomePage() {
         </div>
       </section>
 
-      <section className="closing-section container">
+      <section ref={closing} className="closing-section container">
         <div className="closing-inner">
           <span className="closing-flower" aria-hidden="true">
             <Logo />

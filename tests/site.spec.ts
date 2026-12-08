@@ -10,6 +10,15 @@ test('pages render, navigation works, and browser history restores a route', asy
   const marquee = page.getByRole('region', { name: 'Crafted for thoughtful conversations.' });
   await expect(marquee).toBeVisible();
   await expect(marquee.getByRole('heading', { level: 3 })).toHaveCount(12);
+  await page.evaluate(() => window.scrollTo(0, 320));
+  await expect(page.locator('.home-page')).toHaveCSS('--page-scroll', /^(?!0$).+/);
+  await marquee.getByRole('button', { name: 'Pause feature marquee' }).click();
+  await expect(marquee).toHaveClass(/is-paused/);
+  await marquee.getByRole('button', { name: 'Chat & AI' }).click();
+  await expect(marquee.getByRole('heading', { level: 3 })).toHaveCount(6);
+  await expect(marquee.getByRole('link', { name: 'Open workspace' })).toBeVisible();
+  await marquee.getByRole('button', { name: 'All 12' }).click();
+  await expect(marquee.getByRole('heading', { level: 3 })).toHaveCount(12);
   await page.getByRole('link', { name: 'Explore chat features' }).click();
   await expect(page).toHaveURL(/#experience$/);
   await expect(page.locator('#experience')).toBeFocused();
