@@ -23,6 +23,24 @@ test('real account lifecycle, server usage, cross-tab restoration and Sage modes
   await expect(page.getByText('No AI usage yet.')).toBeVisible();
   await page.reload();
   await expect(page.getByText('Signed in as ' + username + '.')).toBeVisible();
+  await page.route('**/api/auth/session', (route) =>
+    route.fulfill({
+      status: 503,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        error: {
+          code: 'UNAVAILABLE',
+          message: 'The account service is unavailable. Please try again.',
+        },
+      }),
+    }),
+  );
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(page.getByRole('alert')).toContainText('The account service is unavailable.');
+  await expect(page.getByText('Signed in as ' + username + '.')).toBeVisible();
+  await page.unroute('**/api/auth/session');
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByRole('alert')).toHaveCount(0);
   for (const theme of ['light', 'dark']) {
     if (theme === 'dark') await page.getByRole('button', { name: 'Switch to dark mode' }).click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);

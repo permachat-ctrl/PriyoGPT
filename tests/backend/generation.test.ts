@@ -26,9 +26,9 @@ const code = (expected: string) => (error: unknown) => {
   return true;
 };
 const signal = () => new AbortController().signal;
-const seed = (db: Database) => {
+const seed = async (db: Database) => {
   const id = randomUUID();
-  db.run(
+  await db.run(
     'INSERT INTO users(id,username,canonical_username,password_hash,created_at) VALUES(?,?,?,?,?)',
     id,
     id,
@@ -36,17 +36,17 @@ const seed = (db: Database) => {
     'test-only',
     Date.now(),
   );
-  db.run('INSERT INTO wallets(user_id,allocated) VALUES(?,?)', id, 10_000_000_000);
+  await db.run('INSERT INTO wallets(user_id,allocated) VALUES(?,?)', id, 10_000_000_000);
   return id;
 };
 
 test('enabled generation runs through HTTP, persists context, settles usage, and replays without duplicate charges', async (t) => {
-  const db = new Database(':memory:');
+  const db = await Database.open(':memory:');
   const config = loadConfig({});
   const runtime = generationFixture();
-  const user = seed(db);
+  const user = await seed(db);
   const auth = new AuthService(db, config, Date.now);
-  const session = auth.createSession({
+  const session = await auth.createSession({
     id: user,
     username: user,
     role: 'user',
@@ -109,9 +109,9 @@ test('enabled generation runs through HTTP, persists context, settles usage, and
   assert.match(response.body, /"type":"done"/);
   assert.doesNotMatch(response.body, /test-only-key|gpt-4o-mini|claude-haiku|gemini-3\.8/);
   const credits = new CreditService(db, config, Date.now);
-  assert.equal(credits.summary(user).consumed, '0.137');
-  assert.equal(credits.summary(user).reserved, '0');
-  assert.equal(db.get<{ n: number }>('SELECT COUNT(*) AS n FROM messages')!.n, 2);
+  assert.equal((await credits.summary(user)).consumed, '0.137');
+  assert.equal((await credits.summary(user)).reserved, '0');
+  assert.equal((await db.get<{ n: number }>('SELECT COUNT(*) AS n FROM messages'))!.n, 2);
   const repeated = await app.inject({
     method: 'POST',
     url: '/api/generate',
@@ -119,8 +119,8 @@ test('enabled generation runs through HTTP, persists context, settles usage, and
     payload: body,
   });
   assert.equal(repeated.statusCode, 200);
-  assert.equal(credits.summary(user).consumed, '0.137');
-  assert.equal(db.get<{ n: number }>('SELECT COUNT(*) AS n FROM messages')!.n, 2);
+  assert.equal((await credits.summary(user)).consumed, '0.137');
+  assert.equal((await db.get<{ n: number }>('SELECT COUNT(*) AS n FROM messages'))!.n, 2);
   let context: string[] = [];
   runtime.provider = {
     configured: true,
@@ -145,8 +145,8 @@ test('enabled generation runs through HTTP, persists context, settles usage, and
     'assistant:Test gateway response for standard.',
     'user:Follow up',
   ]);
-  assert.equal(credits.summary(user).consumed, '0.959');
-  const outsider = seed(db);
+  assert.equal((await credits.summary(user)).consumed, '0.959');
+  const outsider = await seed(db);
   const service = new GenerationService(db, credits, runtime, Date.now);
   await assert.rejects(
     consume(
@@ -157,18 +157,21 @@ test('enabled generation runs through HTTP, persists context, settles usage, and
 });
 
 test('gateway rejection refunds, retry avoids duplicate user messages, and missing setup reports an error', async (t) => {
-  const db = new Database(':memory:');
+  const db = await Database.open(':memory:');
   t.after(() => db.close());
-  const user = seed(db);
+  const user = await seed(db);
   const credits = new CreditService(db, loadConfig({}), Date.now);
   const runtime = generationFixture();
   const service = new GenerationService(db, credits, runtime, Date.now);
   const body = input('Fail once and succeed on retry');
   await assert.rejects(consume(service.stream(user, body, signal())), code('AI_CONNECTION_FAILED'));
-  assert.equal(credits.summary(user).remaining, '10000');
-  assert.equal(credits.history(user)[0].state, 'refunded');
+  assert.equal((await credits.summary(user)).remaining, '10000');
+  assert.equal((await credits.history(user))[0].state, 'refunded');
   await consume(service.stream(user, { ...body, requestId: randomUUID() }, signal()));
-  assert.equal(db.get<{ n: number }>("SELECT COUNT(*) AS n FROM messages WHERE role='user'")!.n, 1);
+  assert.equal(
+    (await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM messages WHERE role='user'"))!.n,
+    1,
+  );
   const unconfigured = loadGenerationRuntime({
     AI_GENERATION_ENABLED: 'true',
     AI_API_KEY: 'test-only-key',
@@ -187,9 +190,9 @@ test('gateway rejection refunds, retry avoids duplicate user messages, and missi
 });
 
 test('unknown billing and interrupted consumption keep holds, block concurrent retries and preserve budget caps', async (t) => {
-  const db = new Database(':memory:');
+  const db = await Database.open(':memory:');
   t.after(() => db.close());
-  const user = seed(db);
+  const user = await seed(db);
   const config = loadConfig({});
   const credits = new CreditService(db, config, Date.now);
   const runtime = generationFixture();
@@ -198,18 +201,20 @@ test('unknown billing and interrupted consumption keep holds, block concurrent r
   const controller = new AbortController();
   const iterator = service.stream(user, body, controller.signal);
   assert.equal((await iterator.next()).value?.type, 'delta');
-  assert.equal(credits.summary(user).reserved, '2.8');
+  assert.equal((await credits.summary(user)).reserved, '2.8');
   await assert.rejects(
     consume(service.stream(user, { ...body, requestId: randomUUID() }, signal())),
     code('AI_REQUEST_PENDING'),
   );
   controller.abort();
   await iterator.return(undefined);
-  assert.equal(credits.history(user)[0].state, 'pending');
-  assert.equal(credits.summary(user).reserved, '2.8');
+  assert.equal((await credits.history(user))[0].state, 'pending');
+  assert.equal((await credits.summary(user)).reserved, '2.8');
   assert.equal(
-    db.get<{ state: string }>('SELECT state FROM generation_jobs WHERE id=?', body.requestId)!
-      .state,
+    (await db.get<{ state: string }>(
+      'SELECT state FROM generation_jobs WHERE id=?',
+      body.requestId,
+    ))!.state,
     'pending',
   );
   runtime.provider = {
@@ -221,31 +226,31 @@ test('unknown billing and interrupted consumption keep holds, block concurrent r
   await assert.rejects(consume(service.stream(user, input(), signal())), code('AI_USAGE_MISSING'));
   config.globalMonthlyUsd = 1;
   await assert.rejects(consume(service.stream(user, input(), signal())), code('GLOBAL_LIMIT'));
-  assert.equal(db.get<{ n: number }>('SELECT COUNT(*) AS n FROM conversations')!.n, 2);
+  assert.equal((await db.get<{ n: number }>('SELECT COUNT(*) AS n FROM conversations'))!.n, 2);
 });
 
-test('nested reservation transactions roll back with their parent', (t) => {
-  const db = new Database(':memory:');
+test('nested reservation transactions roll back with their parent', async (t) => {
+  const db = await Database.open(':memory:');
   t.after(() => db.close());
-  const user = seed(db);
+  const user = await seed(db);
   const credits = new CreditService(db, loadConfig({}), Date.now);
-  assert.throws(() =>
-    db.transaction(() => {
-      credits.reserve(user, 'standard', 1000, 1000, 'nested');
+  await assert.rejects(
+    db.transaction(async () => {
+      await credits.reserve(user, 'standard', 1000, 1000, 'nested');
       throw new Error('Rollback fixture');
     }),
   );
-  assert.equal(credits.summary(user).reserved, '0');
-  assert.equal(credits.history(user).length, 0);
+  assert.equal((await credits.summary(user)).reserved, '0');
+  assert.equal((await credits.history(user)).length, 0);
 });
 
 test('conversations auto-rename based on topic unless manually renamed', async (t) => {
-  const db = new Database(':memory:');
+  const db = await Database.open(':memory:');
   const config = loadConfig({});
   const runtime = generationFixture();
-  const user = seed(db);
+  const user = await seed(db);
   const auth = new AuthService(db, config, Date.now);
-  const session = auth.createSession({
+  const session = await auth.createSession({
     id: user,
     username: user,
     role: 'user',
@@ -275,7 +280,8 @@ test('conversations auto-rename based on topic unless manually renamed', async (
   });
   assert.equal(first.statusCode, 200);
   assert.equal(
-    db.get<{ title: string }>('SELECT title FROM conversations WHERE id=?', conversationId)?.title,
+    (await db.get<{ title: string }>('SELECT title FROM conversations WHERE id=?', conversationId))
+      ?.title,
     'New conversation',
   );
 
@@ -293,7 +299,8 @@ test('conversations auto-rename based on topic unless manually renamed', async (
   assert.equal(second.statusCode, 200);
   assert.match(second.body, /"type":"title","title":"Python web scraper"/);
   assert.equal(
-    db.get<{ title: string }>('SELECT title FROM conversations WHERE id=?', conversationId)?.title,
+    (await db.get<{ title: string }>('SELECT title FROM conversations WHERE id=?', conversationId))
+      ?.title,
     'Python web scraper',
   );
 
@@ -319,7 +326,8 @@ test('conversations auto-rename based on topic unless manually renamed', async (
   assert.equal(third.statusCode, 200);
   assert.doesNotMatch(third.body, /"type":"title"/);
   assert.equal(
-    db.get<{ title: string }>('SELECT title FROM conversations WHERE id=?', conversationId)?.title,
+    (await db.get<{ title: string }>('SELECT title FROM conversations WHERE id=?', conversationId))
+      ?.title,
     'Pinned Custom Title',
   );
 });

@@ -1,66 +1,206 @@
-import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
+import {
+  createClient,
+  type Client,
+  type InValue,
+  type ResultSet,
+  type Transaction,
+} from '@libsql/client/http';
+
+export type DatabaseTarget =
+  | string
+  | {
+      path?: string;
+      url?: string | null;
+      authToken?: string | null;
+      fetch?: typeof globalThis.fetch;
+    };
+
+type TransactionContext = {
+  depth: number;
+  tx: Transaction | null;
+};
+
+function rowToObject<T>(result: ResultSet, rowIndex: number): T {
+  const row = result.rows[rowIndex];
+  const record: Record<string, unknown> = {};
+  for (let i = 0; i < result.columns.length; i++) {
+    record[result.columns[i]] = row[i];
+  }
+  return record as T;
+}
 
 export class Database {
-  private connection: DatabaseSync;
-  private transactionDepth = 0;
+  private connection: DatabaseSync | null = null;
+  private client: Client | null = null;
+  private txContext = new AsyncLocalStorage<TransactionContext>();
+  private mutex: Promise<void> = Promise.resolve();
 
-  constructor(path: string) {
+  private constructor(target: DatabaseTarget) {
+    if (typeof target !== 'string' && target.url) {
+      this.client = createClient({
+        url: target.url,
+        authToken: target.authToken || undefined,
+        fetch: target.fetch,
+      });
+      return;
+    }
+    const path = typeof target === 'string' ? target : target.path || '.data/priyogpt.sqlite';
     if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
     this.connection = new DatabaseSync(path);
     this.connection.exec(
       'PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL;',
     );
-    this.migrate();
   }
 
-  get<T>(sql: string, ...params: SQLInputValue[]): T | undefined {
-    return this.connection.prepare(sql).get(...params) as T | undefined;
-  }
-
-  all<T>(sql: string, ...params: SQLInputValue[]): T[] {
-    return this.connection.prepare(sql).all(...params) as T[];
-  }
-
-  run(sql: string, ...params: SQLInputValue[]) {
-    return this.connection.prepare(sql).run(...params);
-  }
-
-  /** Synchronous callback: never await inside a transaction or hold it during provider calls. */
-  transaction<T>(callback: () => T): T {
-    const depth = this.transactionDepth++;
-    const savepoint = 'nested_' + depth;
+  /** Opens a local SQLite or remote libSQL database and runs schema migrations. */
+  static async open(target: DatabaseTarget): Promise<Database> {
+    const db = new Database(target);
     try {
-      this.connection.exec(depth === 0 ? 'BEGIN IMMEDIATE' : 'SAVEPOINT ' + savepoint);
+      await db.migrate();
+      return db;
     } catch (error) {
-      this.transactionDepth--;
+      db.close();
       throw error;
     }
+  }
+
+  private async serialize<T>(fn: () => Promise<T>): Promise<T> {
+    const previous = this.mutex;
+    let release!: () => void;
+    this.mutex = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await previous;
     try {
-      const result = callback();
-      if (result instanceof Promise) throw new Error('Database transactions must be synchronous.');
-      this.connection.exec(depth === 0 ? 'COMMIT' : 'RELEASE SAVEPOINT ' + savepoint);
-      return result;
-    } catch (error) {
-      this.connection.exec(depth === 0 ? 'ROLLBACK' : 'ROLLBACK TO SAVEPOINT ' + savepoint);
-      if (depth > 0) this.connection.exec('RELEASE SAVEPOINT ' + savepoint);
-      throw error;
+      return await fn();
     } finally {
-      this.transactionDepth--;
+      release();
     }
+  }
+
+  async get<T>(sql: string, ...params: SQLInputValue[]): Promise<T | undefined> {
+    const store = this.txContext.getStore();
+    if (this.client) {
+      const executor = store?.tx ?? this.client;
+      const result = await executor.execute({ sql, args: params as InValue[] });
+      return result.rows.length > 0 ? rowToObject<T>(result, 0) : undefined;
+    }
+    const exec = () => this.connection!.prepare(sql).get(...params) as T | undefined;
+    return store ? exec() : this.serialize(async () => exec());
+  }
+
+  async all<T>(sql: string, ...params: SQLInputValue[]): Promise<T[]> {
+    const store = this.txContext.getStore();
+    if (this.client) {
+      const executor = store?.tx ?? this.client;
+      const result = await executor.execute({ sql, args: params as InValue[] });
+      return result.rows.map((_row, index) => rowToObject<T>(result, index));
+    }
+    const exec = () => this.connection!.prepare(sql).all(...params) as T[];
+    return store ? exec() : this.serialize(async () => exec());
+  }
+
+  async run(sql: string, ...params: SQLInputValue[]): Promise<void> {
+    const store = this.txContext.getStore();
+    if (this.client) {
+      const executor = store?.tx ?? this.client;
+      await executor.execute({ sql, args: params as InValue[] });
+      return;
+    }
+    const exec = () => {
+      this.connection!.prepare(sql).run(...params);
+    };
+    if (store) exec();
+    else await this.serialize(async () => exec());
+  }
+
+  private async execScript(sql: string): Promise<void> {
+    const store = this.txContext.getStore();
+    if (this.client) {
+      const executor = store?.tx ?? this.client;
+      await executor.executeMultiple(sql);
+      return;
+    }
+    this.connection!.exec(sql);
+  }
+
+  /** Serialized write transaction with savepoint support for nested calls. */
+  async transaction<T>(callback: () => Promise<T> | T): Promise<T> {
+    const store = this.txContext.getStore();
+    if (this.client) {
+      if (store?.tx) {
+        const savepoint = 'nested_' + store.depth;
+        await store.tx.execute('SAVEPOINT ' + savepoint);
+        try {
+          const result = await this.txContext.run(
+            { depth: store.depth + 1, tx: store.tx },
+            callback,
+          );
+          await store.tx.execute('RELEASE SAVEPOINT ' + savepoint);
+          return result;
+        } catch (error) {
+          await store.tx.execute('ROLLBACK TO SAVEPOINT ' + savepoint);
+          await store.tx.execute('RELEASE SAVEPOINT ' + savepoint);
+          throw error;
+        }
+      }
+      const tx = await this.client.transaction('write');
+      try {
+        await tx.execute('PRAGMA foreign_keys=ON');
+        const result = await this.txContext.run({ depth: 1, tx }, callback);
+        await tx.commit();
+        return result;
+      } catch (error) {
+        if (!tx.closed) await tx.rollback().catch(() => {});
+        throw error;
+      } finally {
+        tx.close();
+      }
+    }
+
+    if (store) {
+      const savepoint = 'nested_' + store.depth;
+      this.connection!.exec('SAVEPOINT ' + savepoint);
+      try {
+        const result = await this.txContext.run({ depth: store.depth + 1, tx: null }, callback);
+        this.connection!.exec('RELEASE SAVEPOINT ' + savepoint);
+        return result;
+      } catch (error) {
+        this.connection!.exec('ROLLBACK TO SAVEPOINT ' + savepoint);
+        this.connection!.exec('RELEASE SAVEPOINT ' + savepoint);
+        throw error;
+      }
+    }
+
+    return this.serialize(async () => {
+      this.connection!.exec('BEGIN IMMEDIATE');
+      try {
+        const result = await this.txContext.run({ depth: 1, tx: null }, callback);
+        this.connection!.exec('COMMIT');
+        return result;
+      } catch (error) {
+        this.connection!.exec('ROLLBACK');
+        throw error;
+      }
+    });
   }
 
   close() {
-    this.connection.close();
+    this.connection?.close();
+    this.client?.close();
   }
 
-  private migrate() {
-    this.transaction(() => {
-      const version = this.get<{ user_version: number }>('PRAGMA user_version')!.user_version;
+  private async migrate() {
+    await this.transaction(async () => {
+      const version = (await this.get<{ user_version: number }>('PRAGMA user_version'))!
+        .user_version;
       if (version > 4) throw new Error('Database was created by a newer server version.');
       if (version < 1)
-        this.connection.exec(`
+        await this.execScript(`
       CREATE TABLE users (
         id TEXT PRIMARY KEY, username TEXT NOT NULL, canonical_username TEXT NOT NULL UNIQUE,
         password_hash TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'user' CHECK(role IN ('user','admin')),
@@ -114,7 +254,7 @@ export class Database {
       PRAGMA user_version=1;
     `);
       if (version < 2)
-        this.connection.exec(`
+        await this.execScript(`
       CREATE TABLE spending_halts (
         reservation_id TEXT PRIMARY KEY REFERENCES reservations(id),
         reported_credits INTEGER NOT NULL, reported_usd INTEGER NOT NULL,
@@ -123,7 +263,7 @@ export class Database {
       PRAGMA user_version=2;
     `);
       if (version < 3)
-        this.connection.exec(`
+        await this.execScript(`
         CREATE TABLE generation_jobs (
           id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id),
           conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
@@ -136,7 +276,7 @@ export class Database {
         PRAGMA user_version=3;
       `);
       if (version < 4)
-        this.connection.exec(`
+        await this.execScript(`
         ALTER TABLE conversations ADD COLUMN custom_title INTEGER NOT NULL DEFAULT 0 CHECK(custom_title IN (0,1));
         PRAGMA user_version=4;
       `);

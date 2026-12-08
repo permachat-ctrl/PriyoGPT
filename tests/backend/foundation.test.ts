@@ -22,9 +22,9 @@ const code = (expected: string) => (error: unknown) => {
   return true;
 };
 
-function seed(db: Database, allocated = '10000') {
+async function seed(db: Database, allocated = '10000') {
   const id = randomUUID();
-  db.run(
+  await db.run(
     'INSERT INTO users(id,username,canonical_username,password_hash,created_at) VALUES(?,?,?,?,?)',
     id,
     id,
@@ -32,7 +32,7 @@ function seed(db: Database, allocated = '10000') {
     'test-only-unusable',
     start,
   );
-  db.run('INSERT INTO wallets(user_id,allocated) VALUES(?,?)', id, toMicro(allocated));
+  await db.run('INSERT INTO wallets(user_id,allocated) VALUES(?,?)', id, toMicro(allocated));
   return id;
 }
 
@@ -52,10 +52,17 @@ test('configuration keeps confirmed limits and enforces HTTPS in production', ()
   assert.throws(() => loadConfig({ TRUST_PROXY: '99' }));
   assert.throws(() => loadConfig({ LOG_LEVEL: 'verbose' }));
   assert.throws(() => loadConfig({ DAILY_CREDIT_LIMIT: '-1' }));
+  assert.equal(c.databaseUrl, null);
+  assert.equal(
+    loadConfig({ TURSO_DATABASE_URL: 'libsql://example.turso.io', TURSO_AUTH_TOKEN: 'tok' })
+      .databaseUrl,
+    'libsql://example.turso.io',
+  );
+  assert.throws(() => loadConfig({ TURSO_DATABASE_URL: 'ftp://example.invalid' }));
 });
 
 test('HTTP accounts, CSRF, account isolation, password changes and disabled generation', async (t) => {
-  const db = new Database(':memory:');
+  const db = await Database.open(':memory:');
   let now = start;
   const c = config();
   const app = await createApp(c, { db, now: () => now });
@@ -100,19 +107,22 @@ test('HTTP accounts, CSRF, account isolation, password changes and disabled gene
   assert.match(String(created.headers['set-cookie']), /SameSite=Strict/);
   accept(created);
   const owner = created.json().user.id;
-  const stored = db.get<{ password_hash: string }>(
+  const stored = (await db.get<{ password_hash: string }>(
     'SELECT password_hash FROM users WHERE id=?',
     owner,
-  )!;
+  ))!;
   assert.match(stored.password_hash, /^scrypt\$131072\$8\$1\$/);
   assert.ok(!stored.password_hash.includes(password));
   const digest = createHash('sha256').update(cookie.split('=')[1]).digest('hex');
-  assert.ok(db.get('SELECT token_hash FROM sessions WHERE token_hash=?', digest));
+  assert.ok(await db.get('SELECT token_hash FROM sessions WHERE token_hash=?', digest));
   assert.equal(
     (await send('POST', '/api/auth/register', { username: 'test_USER', password })).statusCode,
     409,
   );
-  assert.equal(db.get<{ count: number }>('SELECT COUNT(*) AS count FROM allocations')!.count, 1);
+  assert.equal(
+    (await db.get<{ count: number }>('SELECT COUNT(*) AS count FROM allocations'))!.count,
+    1,
+  );
   const usage = await app.inject({ url: '/api/usage', headers: { cookie } });
   assert.equal(usage.json().remaining, '1000');
   assert.equal(usage.json().percentage, 100);
@@ -227,7 +237,10 @@ test('HTTP accounts, CSRF, account isolation, password changes and disabled gene
   });
   assert.equal(gate.statusCode, 503);
   assert.equal(gate.json().error.code, 'AI_DISABLED');
-  assert.equal(db.get<{ count: number }>('SELECT COUNT(*) AS count FROM reservations')!.count, 0);
+  assert.equal(
+    (await db.get<{ count: number }>('SELECT COUNT(*) AS count FROM reservations'))!.count,
+    0,
+  );
   assert.equal((await app.inject('/api/models')).json().generationAvailable, false);
   assert.deepEqual(
     (await app.inject('/api/models')).json().models.map((m: { name: string }) => m.name),
@@ -235,19 +248,22 @@ test('HTTP accounts, CSRF, account isolation, password changes and disabled gene
   );
 
   assert.equal((await send('DELETE', path, {})).statusCode, 200);
-  assert.equal(db.get<{ count: number }>('SELECT COUNT(*) AS count FROM messages')!.count, 0);
+  assert.equal(
+    (await db.get<{ count: number }>('SELECT COUNT(*) AS count FROM messages'))!.count,
+    0,
+  );
   now += 32 * 86400000;
   assert.equal(
     (await app.inject({ url: '/api/auth/session', headers: { cookie } })).json().user,
     null,
   );
-  assert.equal(new CreditService(db, c, () => now).summary(owner).allocated, '1000');
+  assert.equal((await new CreditService(db, c, () => now).summary(owner)).allocated, '1000');
   assert.equal((await app.inject({ url: '/api/usage', headers: { cookie } })).statusCode, 401);
 });
 
 test('secure production cookies, revocation, login throttling and registration closure', async (t) => {
   const c = loadConfig({ NODE_ENV: 'production', PUBLIC_ORIGIN: 'https://priyogpt.test' });
-  const db = new Database(':memory:');
+  const db = await Database.open(':memory:');
   const app = await createApp(c, { db, now: () => start });
   t.after(async () => {
     await app.close();
@@ -268,29 +284,29 @@ test('secure production cookies, revocation, login throttling and registration c
   );
   assert.doesNotMatch(String(login.headers['set-cookie']), /Domain=/);
   const browserCookie = String(login.headers['set-cookie']).split(';')[0];
-  const other = auth.createSession(user);
+  const other = await auth.createSession(user);
   const staleLogin = await auth.login(user.username, password);
-  const identity = auth.authenticate(other.token);
+  const identity = await auth.authenticate(other.token);
   await auth.changePassword(identity, password, password + ' renewed');
-  assert.throws(() => auth.createSession(staleLogin), code('AUTH_REQUIRED'));
-  assert.throws(() => auth.authenticate(other.token), code('AUTH_REQUIRED'));
+  await assert.rejects(auth.createSession(staleLogin), code('AUTH_REQUIRED'));
+  await assert.rejects(auth.authenticate(other.token), code('AUTH_REQUIRED'));
   assert.equal(
     (await app.inject({ url: '/api/auth/session', headers: { cookie: browserCookie } })).json()
       .user,
     null,
   );
-  const first = auth.createSession(user);
-  const second = auth.createSession(user);
-  auth.logout(auth.authenticate(first.token));
-  assert.throws(() => auth.authenticate(first.token), code('AUTH_REQUIRED'));
-  assert.ok(auth.authenticate(second.token));
-  auth.logoutAll(auth.authenticate(second.token));
-  assert.throws(() => auth.authenticate(second.token), code('AUTH_REQUIRED'));
+  const first = await auth.createSession(user);
+  const second = await auth.createSession(user);
+  await auth.logout(await auth.authenticate(first.token));
+  await assert.rejects(auth.authenticate(first.token), code('AUTH_REQUIRED'));
+  assert.ok(await auth.authenticate(second.token));
+  await auth.logoutAll(await auth.authenticate(second.token));
+  await assert.rejects(auth.authenticate(second.token), code('AUTH_REQUIRED'));
   c.registrationEnabled = false;
   await assert.rejects(auth.register('closed_user', password), code('REGISTRATION_CLOSED'));
   // A full bucket denies attempts before any expensive password work occurs.
   const key = 'login:ip:' + createHash('sha256').update('127.0.0.1').digest('hex');
-  db.run('INSERT OR REPLACE INTO rate_limits VALUES(?,10,?)', key, start + 900000);
+  await db.run('INSERT OR REPLACE INTO rate_limits VALUES(?,10,?)', key, start + 900000);
   const limited = await app.inject({
     method: 'POST',
     url: '/api/auth/login',
@@ -300,26 +316,29 @@ test('secure production cookies, revocation, login throttling and registration c
   assert.equal(limited.statusCode, 429);
 });
 
-test('sessions enforce idle and absolute expiry and retain at most ten devices', (t) => {
-  const db = new Database(':memory:');
+test('sessions enforce idle and absolute expiry and retain at most ten devices', async (t) => {
+  const db = await Database.open(':memory:');
   t.after(() => db.close());
   let now = start;
   const c = config();
   const auth = new AuthService(db, c, () => now);
-  const id = seed(db);
+  const id = await seed(db);
   const user = { id, username: 'expiry_user', role: 'user' as const, created_at: now };
-  const idle = auth.createSession(user);
+  const idle = await auth.createSession(user);
   now += c.sessionIdleMs;
-  assert.throws(() => auth.authenticate(idle.token), code('AUTH_REQUIRED'));
-  const absolute = auth.createSession(user);
+  await assert.rejects(auth.authenticate(idle.token), code('AUTH_REQUIRED'));
+  const absolute = await auth.createSession(user);
   for (let step = 1; step < 14; step++) {
     now += c.sessionIdleMs / 2;
-    auth.authenticate(absolute.token);
+    await auth.authenticate(absolute.token);
   }
   now += c.sessionIdleMs / 2;
-  assert.throws(() => auth.authenticate(absolute.token), code('AUTH_REQUIRED'));
-  for (let i = 0; i < 12; i++) auth.createSession(user);
-  assert.equal(db.get<{ count: number }>('SELECT COUNT(*) AS count FROM sessions')!.count, 10);
+  await assert.rejects(auth.authenticate(absolute.token), code('AUTH_REQUIRED'));
+  for (let i = 0; i < 12; i++) await auth.createSession(user);
+  assert.equal(
+    (await db.get<{ count: number }>('SELECT COUNT(*) AS count FROM sessions'))!.count,
+    10,
+  );
 });
 
 test('exact token accounting includes context and cached input with independent multipliers', () => {
@@ -349,95 +368,102 @@ test('exact token accounting includes context and cached input with independent 
   assert.equal(percentage(0, 0), 0);
 });
 
-test('reservations, reconciliation and admin allocations are atomic and idempotent', (t) => {
-  const db = new Database(':memory:');
+test('reservations, reconciliation and admin allocations are atomic and idempotent', async (t) => {
+  const db = await Database.open(':memory:');
   t.after(() => db.close());
-  const user = seed(db);
-  const other = seed(db);
+  const user = await seed(db);
+  const other = await seed(db);
   const credits = new CreditService(
     db,
     loadConfig({ DAILY_CREDIT_LIMIT: '2000', MONTHLY_CREDIT_LIMIT: '10000' }),
     () => start,
   );
   const reserve = () => credits.reserve(user, 'standard', toMicro('1000'), toMicro('1'), 'same');
-  const id = reserve();
-  assert.equal(reserve(), id);
-  assert.equal(credits.summary(user).remaining, '9000');
-  assert.equal(credits.summary(user).percentage, 90);
-  credits.markPending(id);
-  credits.reconcile(
+  const id = await reserve();
+  assert.equal(await reserve(), id);
+  assert.equal((await credits.summary(user)).remaining, '9000');
+  assert.equal((await credits.summary(user)).percentage, 90);
+  await credits.markPending(id);
+  await credits.reconcile(
     id,
     { creditsMicro: toMicro('400'), usdMicro: toMicro('0.4') },
     { inputTokens: 50, cachedInputTokens: 0, outputTokens: 10 },
   );
-  credits.reconcile(id, { creditsMicro: toMicro('400'), usdMicro: toMicro('0.4') }, emptyUsage);
-  assert.equal(credits.summary(user).remaining, '9600');
-  assert.equal(credits.summary(user).reserved, '0');
-  assert.equal(credits.summary(user).dailyConsumption, '400');
-  assert.equal(credits.summary(user).perModel.standard, '400');
-  assert.throws(() => credits.refundConfirmedUnbilled(id), code('USAGE_CONFLICT'));
-  assert.throws(
-    () => credits.reserve(user, 'pro', toMicro('1000'), toMicro('1'), 'same'),
+  await credits.reconcile(
+    id,
+    { creditsMicro: toMicro('400'), usdMicro: toMicro('0.4') },
+    emptyUsage,
+  );
+  assert.equal((await credits.summary(user)).remaining, '9600');
+  assert.equal((await credits.summary(user)).reserved, '0');
+  assert.equal((await credits.summary(user)).dailyConsumption, '400');
+  assert.equal((await credits.summary(user)).perModel.standard, '400');
+  await assert.rejects(credits.refundConfirmedUnbilled(id), code('USAGE_CONFLICT'));
+  await assert.rejects(
+    credits.reserve(user, 'pro', toMicro('1000'), toMicro('1'), 'same'),
     code('IDEMPOTENCY_CONFLICT'),
   );
-  const unbilled = credits.reserve(user, 'pro', toMicro('100'), toMicro('1'), 'unbilled');
-  credits.refundConfirmedUnbilled(unbilled);
-  credits.refundConfirmedUnbilled(unbilled);
-  assert.equal(credits.summary(user).remaining, '9600');
-  assert.deepEqual(credits.history(other), []);
-  assert.throws(
-    () => credits.allocate(other, user, toMicro('200'), 'Manual test', 'allocation'),
+  const unbilled = await credits.reserve(user, 'pro', toMicro('100'), toMicro('1'), 'unbilled');
+  await credits.refundConfirmedUnbilled(unbilled);
+  await credits.refundConfirmedUnbilled(unbilled);
+  assert.equal((await credits.summary(user)).remaining, '9600');
+  assert.deepEqual(await credits.history(other), []);
+  await assert.rejects(
+    credits.allocate(other, user, toMicro('200'), 'Manual test', 'allocation'),
     code('FORBIDDEN'),
   );
-  db.run("UPDATE users SET role='admin' WHERE id=?", other);
-  credits.allocate(other, user, toMicro('200'), 'Manual test', 'allocation');
-  credits.allocate(other, user, toMicro('200'), 'Manual test', 'allocation');
-  assert.equal(credits.summary(user).allocated, '10200');
-  assert.throws(
-    () => credits.allocate(other, user, toMicro('201'), 'Manual test', 'allocation'),
+  await db.run("UPDATE users SET role='admin' WHERE id=?", other);
+  await credits.allocate(other, user, toMicro('200'), 'Manual test', 'allocation');
+  await credits.allocate(other, user, toMicro('200'), 'Manual test', 'allocation');
+  assert.equal((await credits.summary(user)).allocated, '10200');
+  await assert.rejects(
+    credits.allocate(other, user, toMicro('201'), 'Manual test', 'allocation'),
     code('IDEMPOTENCY_CONFLICT'),
   );
 });
 
-test('wallet, daily, monthly, per-model and global spending caps include reservations', (t) => {
-  const db = new Database(':memory:');
+test('wallet, daily, monthly, per-model and global spending caps include reservations', async (t) => {
+  const db = await Database.open(':memory:');
   t.after(() => db.close());
   let now = start;
   const c = config();
-  const user = seed(db, '20000');
-  const low = seed(db, '5');
+  const user = await seed(db, '20000');
+  const low = await seed(db, '5');
   const credits = new CreditService(db, c, () => now);
-  assert.throws(
-    () => credits.reserve(low, 'standard', toMicro('6'), 1, 'wallet'),
+  await assert.rejects(
+    credits.reserve(low, 'standard', toMicro('6'), 1, 'wallet'),
     code('INSUFFICIENT_CREDITS'),
   );
   c.modelLimits.max.daily = toMicro('50');
-  assert.throws(() => credits.reserve(user, 'max', toMicro('51'), 1, 'model'), code('MODEL_LIMIT'));
+  await assert.rejects(
+    credits.reserve(user, 'max', toMicro('51'), 1, 'model'),
+    code('MODEL_LIMIT'),
+  );
   for (let day = 0; day < 5; day++) {
-    const id = credits.reserve(user, 'standard', toMicro('200'), 1, 'day-' + day);
-    assert.throws(
-      () => credits.reserve(user, 'pro', 1, 1, 'over-daily-' + day),
+    const id = await credits.reserve(user, 'standard', toMicro('200'), 1, 'day-' + day);
+    await assert.rejects(
+      credits.reserve(user, 'pro', 1, 1, 'over-daily-' + day),
       code('DAILY_LIMIT'),
     );
-    credits.reconcile(id, { creditsMicro: toMicro('200'), usdMicro: 1 }, emptyUsage);
+    await credits.reconcile(id, { creditsMicro: toMicro('200'), usdMicro: 1 }, emptyUsage);
     now += 86400000;
   }
-  assert.throws(() => credits.reserve(user, 'standard', 1, 1, 'monthly'), code('MONTHLY_LIMIT'));
-  const other = seed(db);
-  credits.reserve(other, 'pro', 1, toMicro('9'), 'global');
-  assert.throws(
-    () => credits.reserve(user, 'standard', 1, toMicro('2'), 'user-monthly'),
+  await assert.rejects(credits.reserve(user, 'standard', 1, 1, 'monthly'), code('MONTHLY_LIMIT'));
+  const other = await seed(db);
+  await credits.reserve(other, 'pro', 1, toMicro('9'), 'global');
+  await assert.rejects(
+    credits.reserve(user, 'standard', 1, toMicro('2'), 'user-monthly'),
     code('MONTHLY_LIMIT'),
   );
-  assert.throws(
-    () => credits.reserve(low, 'pro', 1, toMicro('2'), 'global-exceeded'),
+  await assert.rejects(
+    credits.reserve(low, 'pro', 1, toMicro('2'), 'global-exceeded'),
     code('GLOBAL_LIMIT'),
   );
   now = Date.UTC(2026, 11, 1);
-  assert.equal(credits.summary(user).allocated, '20000');
-  assert.equal(credits.summary(user).monthlyConsumption, '0');
-  assert.throws(
-    () => credits.reserve(low, 'pro', 1, toMicro('2'), 'global-still-held'),
+  assert.equal((await credits.summary(user)).allocated, '20000');
+  assert.equal((await credits.summary(user)).monthlyConsumption, '0');
+  await assert.rejects(
+    credits.reserve(low, 'pro', 1, toMicro('2'), 'global-still-held'),
     code('GLOBAL_LIMIT'),
   );
 });
@@ -445,49 +471,44 @@ test('wallet, daily, monthly, per-model and global spending caps include reserva
 test('multiple connections share holds, persist across restart and halt on billing overruns', async (t) => {
   const directory = mkdtempSync(join(tmpdir(), 'priyogpt-backend-test-'));
   const path = join(directory, 'test.sqlite');
-  let db = new Database(path);
+  let db = await Database.open(path);
   t.after(() => {
     db.close();
     rmSync(directory, { recursive: true, force: true });
   });
-  const user = seed(db);
-  const second = new Database(path);
+  const user = await seed(db);
+  const second = await Database.open(path);
   const c = loadConfig({ DAILY_CREDIT_LIMIT: '2000', MONTHLY_CREDIT_LIMIT: '10000' });
   const firstService = new CreditService(db, c, () => start);
   const secondService = new CreditService(second, c, () => start);
   const outcomes = await Promise.allSettled([
-    Promise.resolve().then(() =>
-      firstService.reserve(user, 'standard', toMicro('1500'), toMicro('6'), 'first'),
-    ),
-    Promise.resolve().then(() =>
-      secondService.reserve(user, 'standard', toMicro('1500'), toMicro('6'), 'second'),
-    ),
+    firstService.reserve(user, 'standard', toMicro('1500'), toMicro('6'), 'first'),
+    secondService.reserve(user, 'standard', toMicro('1500'), toMicro('6'), 'second'),
   ]);
   assert.equal(outcomes.filter((result) => result.status === 'fulfilled').length, 1);
-  assert.equal(firstService.summary(user).reserved, '1500');
+  assert.equal((await firstService.summary(user)).reserved, '1500');
   second.close();
   const id = (
     outcomes.find((result) => result.status === 'fulfilled') as PromiseFulfilledResult<string>
   ).value;
   db.close();
-  db = new Database(path);
+  db = await Database.open(path);
   const restored = new CreditService(db, config(), () => Date.UTC(2026, 11, 1));
-  assert.equal(restored.summary(user).remaining, '8500');
-  assert.throws(
-    () =>
-      restored.reconcile(id, { creditsMicro: toMicro('1600'), usdMicro: toMicro('7') }, emptyUsage),
+  assert.equal((await restored.summary(user)).remaining, '8500');
+  await assert.rejects(
+    restored.reconcile(id, { creditsMicro: toMicro('1600'), usdMicro: toMicro('7') }, emptyUsage),
     code('RESERVATION_EXCEEDED'),
   );
-  assert.equal(restored.summary(user).reserved, '1500');
-  assert.throws(() => restored.refundConfirmedUnbilled(id), code('SPENDING_HALTED'));
+  assert.equal((await restored.summary(user)).reserved, '1500');
+  await assert.rejects(restored.refundConfirmedUnbilled(id), code('SPENDING_HALTED'));
   db.close();
-  db = new Database(path);
+  db = await Database.open(path);
   const halted = new CreditService(db, config(), () => Date.UTC(2027, 0, 1));
-  assert.throws(
-    () => halted.reserve(user, 'standard', 1, 1, 'after-restart'),
+  await assert.rejects(
+    halted.reserve(user, 'standard', 1, 1, 'after-restart'),
     code('SPENDING_HALTED'),
   );
-  assert.ok(db.get("SELECT id FROM audit_events WHERE action='reservation_exceeded'"));
+  assert.ok(await db.get("SELECT id FROM audit_events WHERE action='reservation_exceeded'"));
 });
 
 test('production static serving supports SPA routes, immutable assets, strict CSP and API isolation', async (t) => {
@@ -495,7 +516,7 @@ test('production static serving supports SPA routes, immutable assets, strict CS
   mkdirSync(join(staticDir, 'assets'), { recursive: true });
   writeFileSync(join(staticDir, 'index.html'), '<!doctype html><html><body>PriyoGPT</body></html>');
   writeFileSync(join(staticDir, 'assets', 'app.js'), 'console.log("ok");');
-  const db = new Database(':memory:');
+  const db = await Database.open(':memory:');
   const c = loadConfig({
     NODE_ENV: 'production',
     PUBLIC_ORIGIN: 'https://priyogpt.test',

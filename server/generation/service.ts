@@ -26,10 +26,11 @@ type Job = {
   state: string;
 };
 type Message = { id: string; role: 'user' | 'assistant'; content: string };
+type Summary = Awaited<ReturnType<CreditService['summary']>>;
 export type GenerationEvent =
   | { type: 'delta'; text: string }
   | { type: 'title'; title: string }
-  | { type: 'usage'; usage: ReturnType<CreditService['summary']> }
+  | { type: 'usage'; usage: Summary }
   | { type: 'done' };
 
 export class GenerationService {
@@ -100,14 +101,14 @@ export class GenerationService {
         'Configure positive provider pricing and a credit conversion before generating.',
       );
 
-    const prepared = this.db.transaction(() => {
-      const existing = this.db.get<Job>(
+    const prepared = await this.db.transaction(async () => {
+      const existing = await this.db.get<Job>(
         'SELECT * FROM generation_jobs WHERE id=?',
         input.requestId,
       );
       if (existing) {
         if (existing.user_id !== userId) throw notFound();
-        const message = this.db.get<Message>(
+        const message = await this.db.get<Message>(
           'SELECT id,role,content FROM messages WHERE id=?',
           existing.message_id,
         );
@@ -128,7 +129,7 @@ export class GenerationService {
             'AI_REQUEST_EXISTS',
             'This request has already been attempted. Use Try again for a new attempt after any pending usage is resolved.',
           );
-        const answer = this.db.get<{ content: string }>(
+        const answer = await this.db.get<{ content: string }>(
           'SELECT content FROM messages WHERE id=?',
           existing.assistant_id!,
         );
@@ -139,13 +140,14 @@ export class GenerationService {
           messages: [] as Message[],
         };
       }
-      const conversation = this.db.get<{ user_id: string; title: string; custom_title: number }>(
-        'SELECT user_id,title,custom_title FROM conversations WHERE id=?',
-        input.conversationId,
-      );
+      const conversation = await this.db.get<{
+        user_id: string;
+        title: string;
+        custom_title: number;
+      }>('SELECT user_id,title,custom_title FROM conversations WHERE id=?', input.conversationId);
       if (conversation && conversation.user_id !== userId) throw notFound();
       if (
-        this.db.get(
+        await this.db.get(
           "SELECT id FROM generation_jobs WHERE conversation_id=? AND state IN ('running','pending')",
           input.conversationId,
         )
@@ -156,7 +158,7 @@ export class GenerationService {
           'The previous request is still running or its usage needs review. Please wait before retrying.',
         );
       if (!conversation)
-        this.db.run(
+        await this.db.run(
           'INSERT INTO conversations(id,user_id,title,model,created_at,updated_at,custom_title) VALUES(?,?,?,?,?,?,0)',
           input.conversationId,
           userId,
@@ -165,7 +167,7 @@ export class GenerationService {
           this.now(),
           this.now(),
         );
-      const existingMessage = this.db.get<Message & { conversation_id: string }>(
+      const existingMessage = await this.db.get<Message & { conversation_id: string }>(
         'SELECT * FROM messages WHERE id=?',
         input.message.id,
       );
@@ -180,7 +182,7 @@ export class GenerationService {
             'MESSAGE_CONFLICT',
             'This message reference has already been used.',
           );
-        const last = this.db.get<{ id: string }>(
+        const last = await this.db.get<{ id: string }>(
           'SELECT id FROM messages WHERE conversation_id=? ORDER BY sequence DESC LIMIT 1',
           input.conversationId,
         );
@@ -191,11 +193,11 @@ export class GenerationService {
             'Only the latest unanswered message can be retried.',
           );
       } else {
-        const next = this.db.get<{ n: number }>(
+        const next = (await this.db.get<{ n: number }>(
           'SELECT COALESCE(MAX(sequence),0)+1 AS n FROM messages WHERE conversation_id=?',
           input.conversationId,
-        )!.n;
-        this.db.run(
+        ))!.n;
+        await this.db.run(
           "INSERT INTO messages(id,conversation_id,sequence,role,content,created_at) VALUES(?,?,?,'user',?,?)",
           input.message.id,
           input.conversationId,
@@ -204,7 +206,7 @@ export class GenerationService {
           this.now(),
         );
       }
-      const messages = this.db.all<Message>(
+      const messages = await this.db.all<Message>(
         'SELECT id,role,content FROM messages WHERE conversation_id=? ORDER BY sequence',
         input.conversationId,
       );
@@ -214,14 +216,14 @@ export class GenerationService {
           'AI_CONTEXT_LIMIT',
           'This conversation is too large. Please start a new chat.',
         );
-      const reservation = this.credits.reserve(
+      const reservation = await this.credits.reserve(
         userId,
         input.model,
         maximum.creditsMicro,
         maximum.usdMicro,
         input.requestId,
       );
-      this.db.run(
+      await this.db.run(
         'INSERT INTO generation_jobs(id,user_id,conversation_id,message_id,model,reservation_id,state,created_at) VALUES(?,?,?,?,?,?,?,?)',
         input.requestId,
         userId,
@@ -232,7 +234,7 @@ export class GenerationService {
         'running',
         this.now(),
       );
-      this.db.run(
+      await this.db.run(
         'UPDATE conversations SET model=?,updated_at=? WHERE id=?',
         input.model,
         this.now(),
@@ -248,7 +250,7 @@ export class GenerationService {
     });
     if (prepared.replay !== null) {
       yield { type: 'delta', text: prepared.replay };
-      yield { type: 'usage', usage: this.credits.summary(userId) };
+      yield { type: 'usage', usage: await this.credits.summary(userId) };
       yield { type: 'done' };
       return;
     }
@@ -282,16 +284,20 @@ export class GenerationService {
           'AI_USAGE_MISSING',
           'The gateway did not return usage information. This request needs review.',
         );
-      this.credits.reconcile(prepared.reservation, quoteTokens(input.model, usage, rate), usage);
+      await this.credits.reconcile(
+        prepared.reservation,
+        quoteTokens(input.model, usage, rate),
+        usage,
+      );
       let updatedTitle: string | null = null;
-      this.db.transaction(() => {
+      await this.db.transaction(async () => {
         const assistantId = content ? randomUUID() : null;
         if (assistantId) {
-          const next = this.db.get<{ n: number }>(
+          const next = (await this.db.get<{ n: number }>(
             'SELECT COALESCE(MAX(sequence),0)+1 AS n FROM messages WHERE conversation_id=?',
             input.conversationId,
-          )!.n;
-          this.db.run(
+          ))!.n;
+          await this.db.run(
             "INSERT INTO messages(id,conversation_id,sequence,role,content,model,created_at) VALUES(?,?,?,'assistant',?,?,?)",
             assistantId,
             input.conversationId,
@@ -301,20 +307,17 @@ export class GenerationService {
             this.now(),
           );
         }
-        this.db.run(
+        await this.db.run(
           'UPDATE generation_jobs SET state=?,assistant_id=? WHERE id=?',
           content ? 'completed' : 'failed',
           assistantId,
           input.requestId,
         );
         if (content && !prepared.customTitle) {
-          const derived = deriveTopicTitle([
-            ...prepared.messages,
-            { role: 'assistant', content },
-          ]);
+          const derived = deriveTopicTitle([...prepared.messages, { role: 'assistant', content }]);
           if (derived && derived !== prepared.currentTitle) updatedTitle = derived;
         }
-        this.db.run(
+        await this.db.run(
           'UPDATE conversations SET title=COALESCE(?,title),updated_at=? WHERE id=?',
           updatedTitle,
           this.now(),
@@ -325,7 +328,7 @@ export class GenerationService {
       if (!content)
         throw new ApiError(502, 'AI_EMPTY_RESPONSE', 'The gateway returned no response text.');
       if (updatedTitle) yield { type: 'title', title: updatedTitle };
-      yield { type: 'usage', usage: this.credits.summary(userId) };
+      yield { type: 'usage', usage: await this.credits.summary(userId) };
       yield { type: 'done' };
     } catch (error) {
       failure = error;
@@ -333,15 +336,21 @@ export class GenerationService {
     } finally {
       if (!settled) {
         if (failure instanceof ProviderRejectedError) {
-          this.db.transaction(() => {
-            this.credits.refundConfirmedUnbilled(prepared.reservation);
-            this.db.run("UPDATE generation_jobs SET state='failed' WHERE id=?", input.requestId);
+          await this.db.transaction(async () => {
+            await this.credits.refundConfirmedUnbilled(prepared.reservation);
+            await this.db.run(
+              "UPDATE generation_jobs SET state='failed' WHERE id=?",
+              input.requestId,
+            );
           });
         } else {
           // Includes disconnects, cancellation and generator.return(): never silently release unknown charges.
-          this.db.transaction(() => {
-            this.credits.markPending(prepared.reservation);
-            this.db.run("UPDATE generation_jobs SET state='pending' WHERE id=?", input.requestId);
+          await this.db.transaction(async () => {
+            await this.credits.markPending(prepared.reservation);
+            await this.db.run(
+              "UPDATE generation_jobs SET state='pending' WHERE id=?",
+              input.requestId,
+            );
           });
         }
       }

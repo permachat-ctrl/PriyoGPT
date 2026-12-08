@@ -44,14 +44,14 @@ The local SQLite database is created at `.data/priyogpt.sqlite`, with versioned 
 
 ## Confirmed temporary credit policy
 
-| Setting                                | Default                              |
-| -------------------------------------- | ------------------------------------ |
+| Setting                                | Default                             |
+| -------------------------------------- | ----------------------------------- |
 | Initial allocation                     | 1,000 credits, once per new account |
 | Daily user limit                       | 200 credits                         |
 | Monthly user limit                     | 1,000 credits                       |
-| Global monthly provider spending limit | $10 USD                              |
-| Multipliers                            | PriyoGPT 1×, Pro 3×, Max 6×          |
-| Refill                                 | Manual admin allocations only        |
+| Global monthly provider spending limit | $10 USD                             |
+| Multipliers                            | PriyoGPT 1×, Pro 3×, Max 6×         |
+| Refill                                 | Manual admin allocations only       |
 
 See `.env.example` for per-model daily/monthly overrides. Multipliers are centralized in `server/models/catalog.ts`. Calendar periods use **UTC**. Usage is booked in the period in which it is settled; unresolved holds count in every current period until reconciled. Daily/monthly counters resetting never replenish a wallet. The percentage is available credits divided by all allocated credits, including later manual allocations, clamped to 0–100.
 
@@ -107,7 +107,7 @@ Build the frontend with `npm run build`; run the server with `npm start` (or `np
 
 Set `NODE_ENV=production`, an explicit HTTPS `PUBLIC_ORIGIN`, `HOST=0.0.0.0` (when containerized or behind a remote proxy), `PORT`, `TRUST_PROXY=1` (or your proxy CIDR list when behind Nginx/Caddy/Cloudflare/PaaS so per-IP rate limiting uses the real client IP), and `DATABASE_PATH` pointing to a private durable local volume. Use a non-root service account, restrictive filesystem permissions/Windows ACLs for secrets and the database, and a supervisor (or the provided `Dockerfile`) that restarts failed processes. Keep the database and WAL together; use SQLite-aware backups or stop writers for a consistent backup, and test restores. Graceful termination closes the database.
 
-This foundation supports a **single-host persistent-volume deployment**, not ephemeral serverless instances or multiple hosts sharing an NFS SQLite file. Horizontal deployment will require a shared transactional database and reviewed rate-limit/session behavior.
+This foundation supports a **single-host persistent-volume deployment** (local SQLite via `DATABASE_PATH`), or **Turso/libSQL** over HTTPS via `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` when running on hosts with ephemeral filesystems (such as Render free-tier instances). Horizontal SQLite deployments sharing an NFS file are not supported.
 
 ## AI request configuration
 

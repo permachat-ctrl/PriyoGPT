@@ -14,6 +14,8 @@ export type Config = {
   staticDir: string;
   logLevel: LogLevel;
   databasePath: string;
+  databaseUrl: string | null;
+  databaseAuthToken: string | null;
   registrationEnabled: boolean;
   apiRequestsPerMinute: number;
   sessionLifetimeMs: number;
@@ -91,6 +93,14 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       },
     ]),
   ) as Config['modelLimits'];
+  const rawDatabaseUrl =
+    env.TURSO_DATABASE_URL?.trim() || env.LIBSQL_URL?.trim() || env.DATABASE_URL?.trim() || '';
+  if (rawDatabaseUrl) {
+    const dbUrl = new URL(rawDatabaseUrl);
+    if (!['libsql:', 'https:', 'http:'].includes(dbUrl.protocol))
+      throw new Error('Unsupported database URL protocol.');
+  }
+  const databaseAuthToken = env.TURSO_AUTH_TOKEN?.trim() || env.LIBSQL_AUTH_TOKEN?.trim() || null;
   return {
     production,
     host: env.HOST || '127.0.0.1',
@@ -98,14 +108,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     origin: origin.origin,
     trustProxy: parseTrustProxy(env.TRUST_PROXY?.trim()),
     serveStatic:
-      env.SERVE_STATIC === 'true'
-        ? true
-        : env.SERVE_STATIC === 'false'
-          ? false
-          : production,
+      env.SERVE_STATIC === 'true' ? true : env.SERVE_STATIC === 'false' ? false : production,
     staticDir: resolve(env.STATIC_DIR || 'dist'),
     logLevel: parseLogLevel(env.LOG_LEVEL?.trim()),
     databasePath: resolve(env.DATABASE_PATH || '.data/priyogpt.sqlite'),
+    databaseUrl: rawDatabaseUrl || null,
+    databaseAuthToken,
     registrationEnabled: env.REGISTRATION_ENABLED !== 'false',
     apiRequestsPerMinute,
     sessionLifetimeMs: 7 * 24 * 60 * 60 * 1000,

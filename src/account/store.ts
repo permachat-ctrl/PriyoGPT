@@ -58,11 +58,12 @@ export class AccountStore {
       if (identity.user) await this.loadUsage(revision);
     } catch (error) {
       if (revision !== this.revision) return;
+      const preserveSignedIn = Boolean(this.snapshot.user);
       this.update({
         status: 'error',
-        user: null,
-        csrfToken: null,
-        usage: null,
+        user: preserveSignedIn ? this.snapshot.user : null,
+        csrfToken: preserveSignedIn ? this.snapshot.csrfToken : null,
+        usage: preserveSignedIn ? this.snapshot.usage : null,
         error: error instanceof Error ? error.message : 'Account unavailable.',
       });
     }
@@ -76,7 +77,7 @@ export class AccountStore {
       if (error instanceof AccountError && error.code === 'AUTH_REQUIRED') {
         this.update({ user: null, csrfToken: null, usage: null });
       } else {
-        this.update({ usage: null, error: 'Usage could not be loaded. Please try again.' });
+        this.update({ error: 'Usage could not be loaded. Please try again.' });
       }
     }
   }

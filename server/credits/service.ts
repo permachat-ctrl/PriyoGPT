@@ -42,8 +42,8 @@ export class CreditService {
     this.now = now;
   }
 
-  private wallet(userId: string) {
-    const wallet = this.db.get<Wallet>(
+  private async wallet(userId: string) {
+    const wallet = await this.db.get<Wallet>(
       'SELECT allocated,consumed,held FROM wallets WHERE user_id=?',
       userId,
     );
@@ -51,7 +51,7 @@ export class CreditService {
     return wallet;
   }
 
-  private total(
+  private async total(
     since: number,
     field: 'credit' | 'usd',
     userId?: string,
@@ -70,13 +70,21 @@ export class CreditService {
     const params: (number | string)[] = [since];
     if (userId) params.push(userId);
     if (model) params.push(model);
-    return this.db.get<{ total: number }>(sql, ...params)!.total;
+    return (await this.db.get<{ total: number }>(sql, ...params))!.total;
   }
 
-  summary(userId: string) {
-    const wallet = this.wallet(userId);
+  async summary(userId: string) {
+    const wallet = await this.wallet(userId);
     const available = wallet.allocated - wallet.consumed - wallet.held;
     const periods = periodStarts(this.now());
+    const perModel = Object.fromEntries(
+      await Promise.all(
+        (['standard', 'pro', 'max'] as const).map(async (model) => [
+          model,
+          fromMicro(await this.total(0, 'credit', userId, model, false)),
+        ]),
+      ),
+    ) as Record<ModelId, string>;
     return {
       allocated: fromMicro(wallet.allocated),
       remaining: fromMicro(available),
@@ -84,40 +92,39 @@ export class CreditService {
       reserved: fromMicro(wallet.held),
       percentage: percentage(available, wallet.allocated),
       lowUsage: available <= wallet.allocated / 10,
-      dailyConsumption: fromMicro(this.total(periods.day, 'credit', userId, undefined, false)),
-      monthlyConsumption: fromMicro(this.total(periods.month, 'credit', userId, undefined, false)),
+      dailyConsumption: fromMicro(
+        await this.total(periods.day, 'credit', userId, undefined, false),
+      ),
+      monthlyConsumption: fromMicro(
+        await this.total(periods.month, 'credit', userId, undefined, false),
+      ),
       dailyLimit: fromMicro(this.config.dailyCredits),
       monthlyLimit: fromMicro(this.config.monthlyCredits),
       periodTimezone: 'UTC',
       refill: 'manual' as const,
-      perModel: Object.fromEntries(
-        ['standard', 'pro', 'max'].map((model) => [
-          model,
-          fromMicro(this.total(0, 'credit', userId, model as ModelId, false)),
-        ]),
-      ),
+      perModel,
     };
   }
 
-  history(userId: string) {
-    this.wallet(userId);
-    return this.db
-      .all<Reservation>(
+  async history(userId: string) {
+    await this.wallet(userId);
+    return (
+      await this.db.all<Reservation>(
         'SELECT * FROM reservations WHERE user_id=? ORDER BY created_at DESC,id DESC LIMIT 100',
         userId,
       )
-      .map((row) => ({
-        id: row.id,
-        model: row.model,
-        state: row.state,
-        reserved: fromMicro(row.credit_reserved),
-        consumed: fromMicro(row.credit_actual),
-        createdAt: new Date(row.created_at).toISOString(),
-        finishedAt: row.finished_at ? new Date(row.finished_at).toISOString() : null,
-      }));
+    ).map((row) => ({
+      id: row.id,
+      model: row.model,
+      state: row.state,
+      reserved: fromMicro(row.credit_reserved),
+      consumed: fromMicro(row.credit_actual),
+      createdAt: new Date(row.created_at).toISOString(),
+      finishedAt: row.finished_at ? new Date(row.finished_at).toISOString() : null,
+    }));
   }
 
-  allocate(
+  async allocate(
     actorId: string,
     userId: string,
     amount: number,
@@ -127,13 +134,13 @@ export class CreditService {
     integer(amount);
     if (amount === 0)
       throw new ApiError(400, 'INVALID_ALLOCATION', 'The allocation must be greater than zero.');
-    return this.db.transaction(() => {
+    return this.db.transaction(async () => {
       if (
-        this.db.get<{ role: string }>('SELECT role FROM users WHERE id=?', actorId)?.role !==
-        'admin'
+        (await this.db.get<{ role: string }>('SELECT role FROM users WHERE id=?', actorId))
+          ?.role !== 'admin'
       )
         throw new ApiError(403, 'FORBIDDEN', 'Administrator access is required.');
-      const existing = this.db.get<{ user_id: string; amount: number; actor_id: string }>(
+      const existing = await this.db.get<{ user_id: string; amount: number; actor_id: string }>(
         'SELECT user_id,amount,actor_id FROM allocations WHERE idempotency_key=?',
         'manual:' + idempotencyKey,
       );
@@ -150,10 +157,10 @@ export class CreditService {
           );
         return this.summary(userId);
       }
-      const wallet = this.wallet(userId);
+      const wallet = await this.wallet(userId);
       const allocated = safeInteger(BigInt(wallet.allocated) + BigInt(amount));
-      this.db.run('UPDATE wallets SET allocated=? WHERE user_id=?', allocated, userId);
-      this.db.run(
+      await this.db.run('UPDATE wallets SET allocated=? WHERE user_id=?', allocated, userId);
+      await this.db.run(
         'INSERT INTO allocations VALUES(?,?,?,?,?,?,?)',
         randomUUID(),
         userId,
@@ -163,7 +170,7 @@ export class CreditService {
         'manual:' + idempotencyKey,
         this.now(),
       );
-      this.db.run(
+      await this.db.run(
         'INSERT INTO audit_events VALUES(?,?,?,?,?)',
         randomUUID(),
         actorId,
@@ -176,7 +183,7 @@ export class CreditService {
   }
 
   /** Internal-only: the HTTP API never accepts frontend-provided quotes, usage or balances. */
-  reserve(
+  async reserve(
     userId: string,
     model: ModelId,
     creditMaximum: number,
@@ -187,14 +194,14 @@ export class CreditService {
     integer(usdMaximum);
     if (!isModelId(model) || !creditMaximum || !usdMaximum)
       throw new RangeError('A positive verified reservation is required.');
-    return this.db.transaction(() => {
-      if (this.db.get('SELECT reservation_id FROM spending_halts LIMIT 1'))
+    return this.db.transaction(async () => {
+      if (await this.db.get('SELECT reservation_id FROM spending_halts LIMIT 1'))
         throw new ApiError(
           503,
           'SPENDING_HALTED',
           'AI generation is paused while usage is reviewed.',
         );
-      const existing = this.db.get<Reservation>(
+      const existing = await this.db.get<Reservation>(
         'SELECT * FROM reservations WHERE user_id=? AND idempotency_key=?',
         userId,
         idempotencyKey,
@@ -212,31 +219,31 @@ export class CreditService {
           );
         return existing.id;
       }
-      const wallet = this.wallet(userId);
+      const wallet = await this.wallet(userId);
       if (creditMaximum > wallet.allocated - wallet.consumed - wallet.held)
         throw fail(
           'INSUFFICIENT_CREDITS',
           'There are not enough available credits for this request.',
         );
       const { day, month } = periodStarts(this.now());
-      if (creditMaximum > this.config.dailyCredits - this.total(day, 'credit', userId))
+      if (creditMaximum > this.config.dailyCredits - (await this.total(day, 'credit', userId)))
         throw fail('DAILY_LIMIT', 'Your daily AI usage limit has been reached.');
-      if (creditMaximum > this.config.monthlyCredits - this.total(month, 'credit', userId))
+      if (creditMaximum > this.config.monthlyCredits - (await this.total(month, 'credit', userId)))
         throw fail('MONTHLY_LIMIT', 'Your monthly AI usage limit has been reached.');
       const limits = this.config.modelLimits[model];
       if (
-        creditMaximum > limits.daily - this.total(day, 'credit', userId, model) ||
-        creditMaximum > limits.monthly - this.total(month, 'credit', userId, model)
+        creditMaximum > limits.daily - (await this.total(day, 'credit', userId, model)) ||
+        creditMaximum > limits.monthly - (await this.total(month, 'credit', userId, model))
       )
         throw fail('MODEL_LIMIT', 'The usage limit for this model has been reached.');
-      if (usdMaximum > this.config.globalMonthlyUsd - this.total(month, 'usd'))
+      if (usdMaximum > this.config.globalMonthlyUsd - (await this.total(month, 'usd')))
         throw fail(
           'GLOBAL_LIMIT',
           'AI generation is temporarily paused by the service spending limit.',
         );
       const id = randomUUID();
-      this.db.run('UPDATE wallets SET held=held+? WHERE user_id=?', creditMaximum, userId);
-      this.db.run(
+      await this.db.run('UPDATE wallets SET held=held+? WHERE user_id=?', creditMaximum, userId);
+      await this.db.run(
         "INSERT INTO reservations(id,user_id,model,credit_reserved,usd_reserved,state,idempotency_key,created_at) VALUES(?,?,?,?,?,'reserved',?,?)",
         id,
         userId,
@@ -250,17 +257,24 @@ export class CreditService {
     });
   }
 
-  markPending(id: string) {
-    this.db.run("UPDATE reservations SET state='pending' WHERE id=? AND state='reserved'", id);
+  async markPending(id: string) {
+    await this.db.run(
+      "UPDATE reservations SET state='pending' WHERE id=? AND state='reserved'",
+      id,
+    );
   }
 
-  reconcile(id: string, actual: { creditsMicro: number; usdMicro: number }, usage: TokenUsage) {
+  async reconcile(
+    id: string,
+    actual: { creditsMicro: number; usdMicro: number },
+    usage: TokenUsage,
+  ) {
     for (const amount of [actual.creditsMicro, actual.usdMicro, ...Object.values(usage)])
       integer(amount);
     if (usage.cachedInputTokens > usage.inputTokens)
       throw new RangeError('Invalid cached input usage.');
-    const exceeded = this.db.transaction(() => {
-      const row = this.db.get<Reservation>('SELECT * FROM reservations WHERE id=?', id);
+    const exceeded = await this.db.transaction(async () => {
+      const row = await this.db.get<Reservation>('SELECT * FROM reservations WHERE id=?', id);
       if (!row) throw notFound();
       if (row.state === 'settled' || row.state === 'refunded') {
         if (row.credit_actual !== actual.creditsMicro || row.usd_actual !== actual.usdMicro)
@@ -268,15 +282,15 @@ export class CreditService {
         return;
       }
       if (actual.creditsMicro > row.credit_reserved || actual.usdMicro > row.usd_reserved) {
-        this.db.run(
+        await this.db.run(
           'INSERT INTO spending_halts VALUES(?,?,?,?) ON CONFLICT(reservation_id) DO UPDATE SET reported_credits=MAX(reported_credits,excluded.reported_credits),reported_usd=MAX(reported_usd,excluded.reported_usd)',
           id,
           actual.creditsMicro,
           actual.usdMicro,
           this.now(),
         );
-        this.db.run("UPDATE reservations SET state='pending' WHERE id=?", id);
-        this.db.run(
+        await this.db.run("UPDATE reservations SET state='pending' WHERE id=?", id);
+        await this.db.run(
           'INSERT INTO audit_events VALUES(?,?,?,?,?)',
           randomUUID(),
           null,
@@ -286,19 +300,19 @@ export class CreditService {
         );
         return true;
       }
-      if (this.db.get('SELECT reservation_id FROM spending_halts WHERE reservation_id=?', id))
+      if (await this.db.get('SELECT reservation_id FROM spending_halts WHERE reservation_id=?', id))
         throw new ApiError(
           503,
           'SPENDING_HALTED',
           'This usage discrepancy requires operator review.',
         );
-      this.db.run(
+      await this.db.run(
         'UPDATE wallets SET consumed=consumed+?,held=held-? WHERE user_id=?',
         actual.creditsMicro,
         row.credit_reserved,
         row.user_id,
       );
-      this.db.run(
+      await this.db.run(
         'UPDATE reservations SET state=?,credit_actual=?,usd_actual=?,input_tokens=?,cached_input_tokens=?,output_tokens=?,finished_at=? WHERE id=?',
         actual.creditsMicro === 0 && actual.usdMicro === 0 ? 'refunded' : 'settled',
         actual.creditsMicro,
@@ -319,8 +333,8 @@ export class CreditService {
       );
   }
 
-  refundConfirmedUnbilled(id: string) {
-    this.reconcile(
+  async refundConfirmedUnbilled(id: string) {
+    await this.reconcile(
       id,
       { creditsMicro: 0, usdMicro: 0 },
       { inputTokens: 0, cachedInputTokens: 0, outputTokens: 0 },

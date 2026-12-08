@@ -32,7 +32,13 @@ export async function createApp(
     logger?: boolean;
   } = {},
 ) {
-  const db = options.db || new Database(config.databasePath);
+  const db =
+    options.db ||
+    (await Database.open({
+      path: config.databasePath,
+      url: config.databaseUrl,
+      authToken: config.databaseAuthToken,
+    }));
   const now = options.now || Date.now;
   const logLevel = options.logger
     ? config.logLevel === 'silent'
@@ -49,7 +55,11 @@ export async function createApp(
         ? false
         : {
             level: logLevel,
-            redact: ['req.headers.cookie', 'req.headers["x-csrf-token"]', 'req.headers.authorization'],
+            redact: [
+              'req.headers.cookie',
+              'req.headers["x-csrf-token"]',
+              'req.headers.authorization',
+            ],
           },
     trustProxy,
     bodyLimit: 32 * 1024,
@@ -94,8 +104,8 @@ export async function createApp(
     sameSite: 'strict' as const,
     maxAge: config.sessionLifetimeMs / 1000,
   };
-  const principal = (request: FastifyRequest, mutate = false) => {
-    const identity = auth.authenticate(request.cookies[cookieName]);
+  const principal = async (request: FastifyRequest, mutate = false) => {
+    const identity = await auth.authenticate(request.cookies[cookieName]);
     if (mutate) auth.csrf(identity, request.headers['x-csrf-token']);
     return identity;
   };
@@ -106,7 +116,7 @@ export async function createApp(
     if (!isApi) return;
     reply.header('Cache-Control', 'no-store');
     if (requestPath === '/api/health') return;
-    rateLimit(db, 'api', request.ip, config.apiRequestsPerMinute, 60000, now());
+    await rateLimit(db, 'api', request.ip, config.apiRequestsPerMinute, 60000, now());
     if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method)) {
       if (request.headers.origin !== config.origin)
         throw new ApiError(
@@ -157,7 +167,7 @@ export async function createApp(
   app.get('/api/models', async () => ({ models, generationAvailable: runtime.enabled }));
   app.get('/api/auth/session', async (request) => {
     try {
-      const identity = principal(request);
+      const identity = await principal(request);
       return { user: publicUser(identity.user), csrfToken: identity.session.csrf_token };
     } catch (error) {
       if (error instanceof ApiError && error.code === 'AUTH_REQUIRED')
@@ -171,7 +181,7 @@ export async function createApp(
       '/api/auth/' + action,
       { schema: { body: object({ username: usernameSchema, password: passwordSchema }) } },
       async (request, reply) => {
-        rateLimit(
+        await rateLimit(
           db,
           action + ':ip',
           request.ip,
@@ -179,9 +189,16 @@ export async function createApp(
           action === 'register' ? 3600000 : 900000,
           now(),
         );
-        rateLimit(db, action + ':username', request.body.username.toLowerCase(), 10, 900000, now());
+        await rateLimit(
+          db,
+          action + ':username',
+          request.body.username.toLowerCase(),
+          10,
+          900000,
+          now(),
+        );
         const user = await auth[action](request.body.username, request.body.password);
-        const session = auth.createSession(user, request.cookies[cookieName]);
+        const session = await auth.createSession(user, request.cookies[cookieName]);
         reply.setCookie(cookieName, session.token, cookieOptions);
         return reply
           .code(action === 'register' ? 201 : 200)
@@ -191,9 +208,9 @@ export async function createApp(
   }
   for (const action of ['logout', 'logout-all'] as const) {
     app.post('/api/auth/' + action, { schema: { body: object({}) } }, async (request, reply) => {
-      const identity = principal(request, true);
-      if (action === 'logout') auth.logout(identity);
-      else auth.logoutAll(identity);
+      const identity = await principal(request, true);
+      if (action === 'logout') await auth.logout(identity);
+      else await auth.logoutAll(identity);
       reply.clearCookie(cookieName, {
         path: '/',
         secure: config.production,
@@ -207,8 +224,8 @@ export async function createApp(
     '/api/auth/password',
     { schema: { body: object({ currentPassword: passwordSchema, newPassword: passwordSchema }) } },
     async (request, reply) => {
-      const identity = principal(request, true);
-      rateLimit(db, 'password-change', identity.user.id, 5, 900000, now());
+      const identity = await principal(request, true);
+      await rateLimit(db, 'password-change', identity.user.id, 5, 900000, now());
       const session = await auth.changePassword(
         identity,
         request.body.currentPassword,
@@ -219,9 +236,9 @@ export async function createApp(
     },
   );
 
-  app.get('/api/usage', async (request) => credits.summary(principal(request).user.id));
+  app.get('/api/usage', async (request) => credits.summary((await principal(request)).user.id));
   app.get('/api/usage/history', async (request) => ({
-    requests: credits.history(principal(request).user.id),
+    requests: await credits.history((await principal(request)).user.id),
   }));
   app.post<{ Body: { userId: string; credits: string; reason: string; idempotencyKey: string } }>(
     '/api/admin/allocations',
@@ -236,7 +253,7 @@ export async function createApp(
       },
     },
     async (request) => {
-      const identity = principal(request, true);
+      const identity = await principal(request, true);
       if (identity.user.role !== 'admin')
         throw new ApiError(403, 'FORBIDDEN', 'Administrator access is required.');
       return credits.allocate(
@@ -250,22 +267,22 @@ export async function createApp(
   );
 
   app.get('/api/conversations', async (request) => ({
-    conversations: conversations.list(principal(request).user.id),
+    conversations: await conversations.list((await principal(request)).user.id),
   }));
   app.post<{ Body: { title: string; model: ModelId } }>(
     '/api/conversations',
     { schema: { body: object({ title: text(1, 100), model: modelSchema }) } },
     async (request, reply) => {
-      const identity = principal(request, true);
+      const identity = await principal(request, true);
       return reply
         .code(201)
-        .send(conversations.create(identity.user.id, request.body.title, request.body.model));
+        .send(await conversations.create(identity.user.id, request.body.title, request.body.model));
     },
   );
   app.get<{ Params: { id: string } }>(
     '/api/conversations/:id',
     { schema: { params: idParams } },
-    async (request) => conversations.load(principal(request).user.id, request.params.id),
+    async (request) => conversations.load((await principal(request)).user.id, request.params.id),
   );
   app.patch<{ Params: { id: string }; Body: { title?: string; model?: ModelId } }>(
     '/api/conversations/:id',
@@ -276,13 +293,17 @@ export async function createApp(
       },
     },
     async (request) =>
-      conversations.update(principal(request, true).user.id, request.params.id, request.body),
+      conversations.update(
+        (await principal(request, true)).user.id,
+        request.params.id,
+        request.body,
+      ),
   );
   app.delete<{ Params: { id: string } }>(
     '/api/conversations/:id',
     { schema: { params: idParams, body: object({}) } },
     async (request) => {
-      conversations.delete(principal(request, true).user.id, request.params.id);
+      await conversations.delete((await principal(request, true)).user.id, request.params.id);
       return { ok: true };
     },
   );
@@ -293,8 +314,8 @@ export async function createApp(
       reply
         .code(201)
         .send(
-          conversations.appendUserMessage(
-            principal(request, true).user.id,
+          await conversations.appendUserMessage(
+            (await principal(request, true)).user.id,
             request.params.id,
             request.body.content,
           ),
@@ -315,8 +336,8 @@ export async function createApp(
       },
     },
     async (request, reply) => {
-      const identity = principal(request, true);
-      rateLimit(db, 'generation', identity.user.id, 12, 60000, now());
+      const identity = await principal(request, true);
+      await rateLimit(db, 'generation', identity.user.id, 12, 60000, now());
       const controller = new AbortController();
       running.add(controller);
       const close = () => {

@@ -47,8 +47,8 @@ export class AuthService {
       throw new ApiError(403, 'REGISTRATION_CLOSED', 'Account registration is currently closed.');
     const name = normalizeUsername(username);
     const passwordHash = await hashPassword(password);
-    return this.db.transaction(() => {
-      if (this.db.get('SELECT id FROM users WHERE canonical_username=?', name.canonical))
+    return this.db.transaction(async () => {
+      if (await this.db.get('SELECT id FROM users WHERE canonical_username=?', name.canonical))
         throw new ApiError(409, 'USERNAME_UNAVAILABLE', 'That username is unavailable.');
       const user: User = {
         id: randomUUID(),
@@ -56,7 +56,7 @@ export class AuthService {
         role: 'user',
         created_at: this.now(),
       };
-      this.db.run(
+      await this.db.run(
         'INSERT INTO users(id,username,canonical_username,password_hash,created_at) VALUES(?,?,?,?,?)',
         user.id,
         user.username,
@@ -64,13 +64,13 @@ export class AuthService {
         passwordHash,
         user.created_at,
       );
-      this.db.run(
+      await this.db.run(
         'INSERT INTO wallets(user_id,allocated) VALUES(?,?)',
         user.id,
         this.config.initialCredits,
       );
       if (this.config.initialCredits > 0)
-        this.db.run(
+        await this.db.run(
           'INSERT INTO allocations(id,user_id,amount,reason,idempotency_key,created_at) VALUES(?,?,?,?,?,?)',
           randomUUID(),
           user.id,
@@ -85,7 +85,7 @@ export class AuthService {
 
   async login(username: string, password: string) {
     const name = normalizeUsername(username);
-    const user = this.db.get<UserRecord>(
+    const user = await this.db.get<UserRecord>(
       'SELECT * FROM users WHERE canonical_username=?',
       name.canonical,
     );
@@ -94,28 +94,30 @@ export class AuthService {
     return user;
   }
 
-  createSession(user: User, previousToken?: string) {
+  async createSession(user: User, previousToken?: string) {
     const token = randomBytes(32).toString('base64url');
     const csrfToken = randomBytes(32).toString('base64url');
     const now = this.now();
-    this.db.transaction(() => {
+    await this.db.transaction(async () => {
       // A password may have changed while an asynchronous login hash was running.
       if (
         'password_hash' in user &&
-        this.db.get<{ password_hash: string }>(
-          'SELECT password_hash FROM users WHERE id=?',
-          user.id,
+        (
+          await this.db.get<{ password_hash: string }>(
+            'SELECT password_hash FROM users WHERE id=?',
+            user.id,
+          )
         )?.password_hash !== user.password_hash
       )
         throw unauthorized();
       if (previousToken)
-        this.db.run('DELETE FROM sessions WHERE token_hash=?', digest(previousToken));
-      this.db.run(
+        await this.db.run('DELETE FROM sessions WHERE token_hash=?', digest(previousToken));
+      await this.db.run(
         'DELETE FROM sessions WHERE expires_at<=? OR last_seen_at<=?',
         now,
         now - this.config.sessionIdleMs,
       );
-      this.db.run(
+      await this.db.run(
         'INSERT INTO sessions(token_hash,user_id,csrf_token,created_at,expires_at,last_seen_at) VALUES(?,?,?,?,?,?)',
         digest(token),
         user.id,
@@ -125,7 +127,7 @@ export class AuthService {
         now,
       );
       // Limit retained sessions without making new devices replace every existing session.
-      this.db.run(
+      await this.db.run(
         'DELETE FROM sessions WHERE user_id=? AND token_hash NOT IN (SELECT token_hash FROM sessions WHERE user_id=? ORDER BY created_at DESC, rowid DESC LIMIT 10)',
         user.id,
         user.id,
@@ -134,9 +136,9 @@ export class AuthService {
     return { token, csrfToken, user: publicUser(user) };
   }
 
-  authenticate(token?: string): Principal {
+  async authenticate(token?: string): Promise<Principal> {
     if (!token || !/^[A-Za-z0-9_-]{43}$/.test(token)) throw unauthorized();
-    const session = this.db.get<Session>(
+    const session = await this.db.get<Session>(
       'SELECT * FROM sessions WHERE token_hash=?',
       digest(token),
     );
@@ -146,15 +148,19 @@ export class AuthService {
       session.expires_at <= now ||
       session.last_seen_at + this.config.sessionIdleMs <= now
     ) {
-      if (session) this.db.run('DELETE FROM sessions WHERE token_hash=?', session.token_hash);
+      if (session) await this.db.run('DELETE FROM sessions WHERE token_hash=?', session.token_hash);
       throw unauthorized();
     }
-    const user = this.db.get<User>(
+    const user = await this.db.get<User>(
       'SELECT id,username,role,created_at FROM users WHERE id=?',
       session.user_id,
     );
     if (!user) throw unauthorized();
-    this.db.run('UPDATE sessions SET last_seen_at=? WHERE token_hash=?', now, session.token_hash);
+    await this.db.run(
+      'UPDATE sessions SET last_seen_at=? WHERE token_hash=?',
+      now,
+      session.token_hash,
+    );
     return { user, session };
   }
 
@@ -167,20 +173,23 @@ export class AuthService {
       throw new ApiError(403, 'INVALID_CSRF', 'Please refresh the page and try again.');
   }
 
-  logout(principal: Principal) {
-    this.db.run('DELETE FROM sessions WHERE token_hash=?', principal.session.token_hash);
+  async logout(principal: Principal) {
+    await this.db.run('DELETE FROM sessions WHERE token_hash=?', principal.session.token_hash);
   }
-  logoutAll(principal: Principal) {
-    this.db.run('DELETE FROM sessions WHERE user_id=?', principal.user.id);
+  async logoutAll(principal: Principal) {
+    await this.db.run('DELETE FROM sessions WHERE user_id=?', principal.user.id);
   }
 
   async changePassword(principal: Principal, current: string, next: string) {
-    const user = this.db.get<UserRecord>('SELECT * FROM users WHERE id=?', principal.user.id)!;
+    const user = (await this.db.get<UserRecord>(
+      'SELECT * FROM users WHERE id=?',
+      principal.user.id,
+    ))!;
     if (!(await verifyPassword(current, user.password_hash)))
       throw new ApiError(401, 'INVALID_CREDENTIALS', 'The current password is incorrect.');
     const passwordHash = await hashPassword(next);
-    this.db.transaction(() => {
-      const active = this.db.get<Session>(
+    await this.db.transaction(async () => {
+      const active = await this.db.get<Session>(
         'SELECT * FROM sessions WHERE token_hash=?',
         principal.session.token_hash,
       );
@@ -188,13 +197,13 @@ export class AuthService {
         !active ||
         active.expires_at <= this.now() ||
         active.last_seen_at + this.config.sessionIdleMs <= this.now() ||
-        this.db.get<UserRecord>('SELECT * FROM users WHERE id=?', user.id)?.password_hash !==
-          user.password_hash
+        (await this.db.get<UserRecord>('SELECT * FROM users WHERE id=?', user.id))
+          ?.password_hash !== user.password_hash
       )
         throw unauthorized();
-      this.db.run('UPDATE users SET password_hash=? WHERE id=?', passwordHash, user.id);
-      this.db.run('DELETE FROM sessions WHERE user_id=?', user.id);
-      this.db.run(
+      await this.db.run('UPDATE users SET password_hash=? WHERE id=?', passwordHash, user.id);
+      await this.db.run('DELETE FROM sessions WHERE user_id=?', user.id);
+      await this.db.run(
         'INSERT INTO audit_events VALUES(?,?,?,?,?)',
         randomUUID(),
         user.id,

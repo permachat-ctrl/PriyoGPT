@@ -17,7 +17,7 @@ export async function accountRequest<T>(
       method: body ? 'POST' : 'GET',
       credentials: 'same-origin',
       cache: 'no-store',
-      signal: AbortSignal.timeout(15000),
+      signal: AbortSignal.timeout(60000),
       headers: body
         ? {
             'Content-Type': 'application/json',

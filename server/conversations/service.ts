@@ -36,8 +36,8 @@ export class ConversationService {
     this.now = now;
   }
 
-  private owned(userId: string, id: string) {
-    const row = this.db.get<Conversation>(
+  private async owned(userId: string, id: string) {
+    const row = await this.db.get<Conversation>(
       'SELECT * FROM conversations WHERE id=? AND user_id=?',
       id,
       userId,
@@ -46,9 +46,9 @@ export class ConversationService {
     return row;
   }
 
-  private idle(id: string) {
+  private async idle(id: string) {
     if (
-      this.db.get(
+      await this.db.get(
         "SELECT id FROM generation_jobs WHERE conversation_id=? AND state IN ('running','pending')",
         id,
       )
@@ -60,16 +60,16 @@ export class ConversationService {
       );
   }
 
-  list(userId: string) {
-    return this.db
-      .all<Conversation>(
+  async list(userId: string) {
+    return (
+      await this.db.all<Conversation>(
         'SELECT * FROM conversations WHERE user_id=? ORDER BY updated_at DESC,id DESC LIMIT 100',
         userId,
       )
-      .map(present);
+    ).map(present);
   }
 
-  create(userId: string, title: string, model: ModelId) {
+  async create(userId: string, title: string, model: ModelId) {
     const row: Conversation = {
       id: randomUUID(),
       user_id: userId,
@@ -79,7 +79,7 @@ export class ConversationService {
       updated_at: this.now(),
       custom_title: 0,
     };
-    this.db.run(
+    await this.db.run(
       'INSERT INTO conversations(id,user_id,title,model,created_at,updated_at,custom_title) VALUES(?,?,?,?,?,?,?)',
       row.id,
       userId,
@@ -92,9 +92,9 @@ export class ConversationService {
     return present(row);
   }
 
-  load(userId: string, id: string) {
-    const row = this.owned(userId, id);
-    const messages = this.db.all<Message>(
+  async load(userId: string, id: string) {
+    const row = await this.owned(userId, id);
+    const messages = await this.db.all<Message>(
       'SELECT * FROM messages WHERE conversation_id=? ORDER BY sequence',
       id,
     );
@@ -111,13 +111,13 @@ export class ConversationService {
     };
   }
 
-  update(userId: string, id: string, patch: { title?: string; model?: ModelId }) {
-    return this.db.transaction(() => {
-      const row = this.owned(userId, id);
-      this.idle(id);
+  async update(userId: string, id: string, patch: { title?: string; model?: ModelId }) {
+    return this.db.transaction(async () => {
+      const row = await this.owned(userId, id);
+      await this.idle(id);
       const title = patch.title === undefined ? row.title : patch.title.trim();
       if (!title) throw new ApiError(400, 'INVALID_TITLE', 'Enter a conversation title.');
-      this.db.run(
+      await this.db.run(
         'UPDATE conversations SET title=?,model=?,updated_at=?,custom_title=? WHERE id=? AND user_id=?',
         title,
         patch.model || row.model,
@@ -126,16 +126,16 @@ export class ConversationService {
         id,
         userId,
       );
-      return present(this.owned(userId, id));
+      return present(await this.owned(userId, id));
     });
   }
 
-  delete(userId: string, id: string) {
-    this.db.transaction(() => {
-      this.owned(userId, id);
-      this.idle(id);
-      this.db.run('DELETE FROM conversations WHERE id=? AND user_id=?', id, userId);
-      this.db.run(
+  async delete(userId: string, id: string) {
+    await this.db.transaction(async () => {
+      await this.owned(userId, id);
+      await this.idle(id);
+      await this.db.run('DELETE FROM conversations WHERE id=? AND user_id=?', id, userId);
+      await this.db.run(
         'INSERT INTO audit_events VALUES(?,?,?,?,?)',
         randomUUID(),
         userId,
@@ -146,17 +146,17 @@ export class ConversationService {
     });
   }
 
-  appendUserMessage(userId: string, id: string, content: string) {
+  async appendUserMessage(userId: string, id: string, content: string) {
     if (!content.trim()) throw new ApiError(400, 'EMPTY_MESSAGE', 'Enter a message first.');
-    return this.db.transaction(() => {
-      this.owned(userId, id);
-      this.idle(id);
-      const sequence = this.db.get<{ next: number }>(
+    return this.db.transaction(async () => {
+      await this.owned(userId, id);
+      await this.idle(id);
+      const sequence = (await this.db.get<{ next: number }>(
         'SELECT COALESCE(MAX(sequence),0)+1 AS next FROM messages WHERE conversation_id=?',
         id,
-      )!.next;
+      ))!.next;
       const messageId = randomUUID();
-      this.db.run(
+      await this.db.run(
         "INSERT INTO messages(id,conversation_id,sequence,role,content,created_at) VALUES(?,?,?,'user',?,?)",
         messageId,
         id,
@@ -164,7 +164,7 @@ export class ConversationService {
         content,
         this.now(),
       );
-      this.db.run('UPDATE conversations SET updated_at=? WHERE id=?', this.now(), id);
+      await this.db.run('UPDATE conversations SET updated_at=? WHERE id=?', this.now(), id);
       return this.load(userId, id);
     });
   }
