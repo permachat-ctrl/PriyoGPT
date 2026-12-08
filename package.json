@@ -20,7 +20,8 @@
     "start": "node --env-file-if-exists=.env server/index.ts",
     "start:api": "node --env-file-if-exists=.env server/index.ts",
     "admin:promote": "node --env-file-if-exists=.env server/admin.ts",
-    "test:backend": "node --test --test-isolation=none tests/backend/*.test.ts"
+    "test:backend": "node --test --test-isolation=none tests/backend/*.test.ts",
+    "deploy": "node scripts/deploy.mjs"
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.5",
