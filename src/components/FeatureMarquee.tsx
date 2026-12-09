@@ -108,7 +108,7 @@ const craftFeatures: readonly MarqueeFeature[] = [
     tag: 'ASH TRANSITIONS',
     title: 'Fluid Choreography',
     description:
-      'Signature 1.32s dissolving ash transitions between pages and chats, with reduced-motion fades.',
+      'Signature dissolving ash transitions between pages and chats, with reduced-motion fades.',
     href: '/about',
     actionLabel: 'Read the story',
     Icon: Wind,

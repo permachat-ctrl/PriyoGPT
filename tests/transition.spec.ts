@@ -17,17 +17,18 @@ test('homepage dissolves over a ready chat page, then releases input and resourc
     clickCount: 2,
     delay: 20,
   });
-  await page.clock.runFor(300);
+  await page.clock.runFor(250);
   await expect(page).toHaveURL('/chat');
   const overlay = page.locator('.ash-transition');
   await expect(overlay).toHaveAttribute('data-phase', 'dissolving');
   expect(Number(await overlay.getAttribute('data-particle-count'))).toBeGreaterThanOrEqual(2000);
+  await expect(page.locator('.ash-veil')).toHaveCSS('opacity', '1');
   await expect(page.locator('#root .chat-shell')).toHaveCount(1);
   await expect(page.locator('#ash-frozen-page .hero')).toHaveCount(1);
   await expect(page.locator('#root')).toHaveAttribute('inert', '');
   expect(await page.evaluate(() => history.length)).toBe(previousLength + 1);
   await expect.poll(() => overlay.getAttribute('data-progress')).not.toBe('0.000');
-  await page.clock.runFor(1500);
+  await page.clock.runFor(1100);
   await expect(overlay).toHaveCount(0, { timeout: 2500 });
   await expect(page.locator('#root')).not.toHaveAttribute('inert', '');
   await expect(page.locator('main')).toBeFocused();
@@ -61,18 +62,23 @@ test('footer CTA freezes the current scrolled viewport', async ({ page }) => {
 test('back-to-home dissolves the chat and preserves its draft in the frozen frame', async ({
   page,
 }, testInfo) => {
+  const start = new Date();
+  await page.clock.install({ time: start });
   await page.goto('/chat');
+  await page.clock.pauseAt(new Date(start.getTime() + 5000));
   await page
     .getByRole('textbox', { name: 'Message PriyoGPT' })
     .fill('A draft visible when leaving.');
   if (testInfo.project.name === 'mobile')
     await page.getByRole('button', { name: 'Open chat history' }).click();
   await page.getByRole('link', { name: 'Back to home' }).click();
+  await page.clock.runFor(250);
   await expect(page).toHaveURL('/');
   await expect(page.locator('#root .hero')).toHaveCount(1);
   await expect(page.locator('#ash-frozen-page textarea')).toHaveValue(
     'A draft visible when leaving.',
   );
+  await page.clock.runFor(1100);
   await expect(page.locator('.ash-transition')).toHaveCount(0, { timeout: 2500 });
   await expect(page.locator('#hero-heading')).toBeVisible();
   await expect(page.locator('main')).toBeFocused();

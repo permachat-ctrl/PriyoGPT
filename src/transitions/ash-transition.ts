@@ -4,7 +4,10 @@ import { collectAshSources, createAshParticles } from './ash-particles';
 import { freezePage, type FrozenPage } from './frozen-page';
 import '../styles/ash-transition.css';
 
-const duration = 1320;
+const duration = 860;
+const erosionDuration = 480;
+const veilDelay = 340;
+const veilFadeDuration = 320;
 const svgNamespace = 'http://www.w3.org/2000/svg';
 let active: { finish: (focus?: boolean) => void } | null = null;
 
@@ -85,6 +88,7 @@ export async function dissolveNavigation(commit: () => void, origin?: Point, foc
   layer.dataset.effect = reducedMotion ? 'fade' : 'ash';
   layer.setAttribute('aria-hidden', 'true');
   let canvas: HTMLCanvasElement | undefined;
+  let veil: HTMLDivElement | undefined;
   let frozen: FrozenPage | undefined;
   let frame = 0;
   let deadline = 0;
@@ -171,6 +175,8 @@ export async function dissolveNavigation(commit: () => void, origin?: Point, foc
         frozen!.frame.style.opacity = String(1 - progress * progress * (3 - 2 * progress));
       };
     } else {
+      veil = document.createElement('div');
+      veil.className = 'ash-veil';
       canvas = document.createElement('canvas');
       canvas.className = 'ash-particles';
       const resolution = Math.min(window.devicePixelRatio || 1, 1.5);
@@ -188,19 +194,26 @@ export async function dissolveNavigation(commit: () => void, origin?: Point, foc
       const maskImage = new Image();
       maskImage.src = field.image;
       maskReady = maskImage.decode().catch(() => undefined);
-      // Apply the same erosion field and particle physics only once the destination is ready.
+      // Erode the outgoing page into ash cleanly before fading the destination in.
       draw = (elapsed) => {
         frozen!.frame.style.filter = `url("#${erosion.id}")`;
-        const progress = Math.min(1, elapsed / 850);
+        const progress = Math.min(1, elapsed / erosionDuration);
         erosion.gate.setAttribute(
           'values',
           `0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  52 0 0 0 ${0.5 - progress * 52}`,
         );
         if (progress === 1) frozen!.frame.style.visibility = 'hidden';
+        if (veil) {
+          const revealProgress = Math.max(0, Math.min(1, (elapsed - veilDelay) / veilFadeDuration));
+          const smoothReveal = revealProgress * revealProgress * (3 - 2 * revealProgress);
+          veil.style.opacity = String(1 - smoothReveal);
+          if (revealProgress === 1) veil.style.visibility = 'hidden';
+        }
         particles.draw(context, elapsed);
       };
     }
     document.body.append(layer);
+    if (veil) layer.append(veil);
     frozen.mount(layer);
     if (canvas) layer.append(canvas);
     root.inert = true;
@@ -215,7 +228,7 @@ export async function dissolveNavigation(commit: () => void, origin?: Point, foc
       attributes: true,
       attributeFilter: ['data-motion', 'data-theme'],
     });
-    deadline = window.setTimeout(finish, 1900);
+    deadline = window.setTimeout(finish, 1450);
 
     committed = true;
     commit();
@@ -227,7 +240,7 @@ export async function dissolveNavigation(commit: () => void, origin?: Point, foc
       ]),
       new Promise<void>((resolve) => {
         releaseReadiness = resolve;
-        readinessTimeout = window.setTimeout(resolve, 220);
+        readinessTimeout = window.setTimeout(resolve, 160);
       }),
     ]);
     if (finished) return;

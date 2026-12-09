@@ -14,8 +14,7 @@
   box-shadow:
     0 1px 0 rgba(var(--reflection-rgb), 0.35) inset,
     0 18px 42px -30px rgba(var(--shadow-rgb), 0.5);
-  backdrop-filter: blur(20px) saturate(125%);
-  -webkit-backdrop-filter: blur(20px) saturate(125%);
+  backdrop-filter: blur(28px) saturate(135%);
 }
 .header-inner {
   height: 90px;
@@ -63,7 +62,6 @@
     inset 0 1px 0 rgba(var(--reflection-rgb), 0.4),
     0 1px 0 rgba(var(--shadow-rgb), 0.03);
   backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
 }
 .desktop-nav a {
   padding: 8px 15px;
@@ -129,7 +127,6 @@
   color: var(--ink);
   background: rgba(var(--glass-rgb), var(--glass-alpha));
   backdrop-filter: blur(var(--glass-blur));
-  -webkit-backdrop-filter: blur(var(--glass-blur));
   box-shadow:
     var(--shadow-glass),
     0 0 0 1px rgba(var(--shadow-rgb), 0.05);
@@ -156,12 +153,7 @@
   position: absolute;
   inset: 0;
   width: 55%;
-  background: linear-gradient(
-    90deg,
-    transparent,
-    rgba(var(--reflection-rgb), 0.28),
-    transparent
-  );
+  background: linear-gradient(90deg, transparent, rgba(var(--reflection-rgb), 0.28), transparent);
   transform: translateX(-140%) skewX(-18deg);
   pointer-events: none;
 }
@@ -525,7 +517,6 @@
       inset 0 1px 0 rgba(var(--reflection-rgb), 0.6),
       0 24px 50px -24px rgba(var(--shadow-rgb), 0.45);
     backdrop-filter: blur(24px) saturate(120%);
-    -webkit-backdrop-filter: blur(24px) saturate(120%);
     animation: arrive 0.2s var(--ease);
   }
   .mobile-nav a {

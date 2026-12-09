@@ -38,6 +38,24 @@ test('one circular toggle switches both ways on every route without navigating',
 });
 
 test('selected mode persists across routes, refreshes and browser history', async ({ page }) => {
+  await page.route('**/api/auth/session', (route) =>
+    route.fulfill({
+      json: {
+        user: {
+          id: 'theme-test-user',
+          username: 'theme_tester',
+          role: 'user',
+          createdAt: new Date().toISOString(),
+        },
+        csrfToken: 'theme-test-csrf',
+      },
+    }),
+  );
+  await page.route('**/api/usage', (route) =>
+    route.fulfill({
+      json: { percentage: 100, remaining: '1000', allocated: '1000', lowUsage: false },
+    }),
+  );
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
   await page.goto('/');
   await modeButton(page).click();
@@ -205,6 +223,24 @@ for (const theme of ['light', 'dark'] as const) {
           true,
         );
       }
+      await page.route('**/api/auth/session', (route) =>
+        route.fulfill({
+          json: {
+            user: {
+              id: 'theme-audit-user',
+              username: 'theme_auditor',
+              role: 'user',
+              createdAt: new Date().toISOString(),
+            },
+            csrfToken: 'theme-audit-csrf',
+          },
+        }),
+      );
+      await page.route('**/api/usage', (route) =>
+        route.fulfill({
+          json: { percentage: 100, remaining: '1000', allocated: '1000', lowUsage: false },
+        }),
+      );
       await page.goto('/chat');
       await page.getByRole('textbox').fill('A saved message in this theme.');
       await page.getByRole('button', { name: 'Send message' }).click();

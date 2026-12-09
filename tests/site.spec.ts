@@ -190,3 +190,29 @@ test('Golden keeps appearance controls accessible at glass extremes', async ({ p
     expect(results.violations, `Contrast issues at transparency ${transparency}`).toEqual([]);
   }
 });
+
+test('sticky header strengthens backdrop over scrolled headings, cursor yields on controls, and Appearance clarifies Golden', async ({
+  page,
+}, testInfo) => {
+  await page.goto('/');
+  const header = page.locator('.site-header');
+  await expect(header).not.toHaveClass(/is-scrolled/);
+  await page.evaluate(() => window.scrollTo(0, 600));
+  await expect(header).toHaveClass(/is-scrolled/);
+  const backdrop = await header.evaluate((node) => getComputedStyle(node).backdropFilter);
+  expect(backdrop).toContain('blur(28px)');
+
+  if (testInfo.project.name === 'desktop') {
+    await page.mouse.move(20, 200);
+    await expect(page.locator('.custom-cursor')).toHaveClass(/is-visible/);
+    await expect(page.locator('.custom-cursor')).not.toHaveClass(/is-suppressed/);
+    await page.getByRole('button', { name: 'Chat & AI' }).hover();
+    await expect(page.locator('.custom-cursor')).toHaveClass(/is-suppressed/);
+    await expect(page.locator('html')).toHaveAttribute('data-cursor-native', 'true');
+  }
+
+  await page.goto('/appearance');
+  await expect(page.locator('.preview-palette-label')).toHaveText('Signature palette · Golden');
+  await expect(page.locator('.preview-footnote')).toContainText('more themes coming soon');
+  await expect(page.getByRole('radio')).toHaveCount(0);
+});

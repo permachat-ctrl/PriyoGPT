@@ -29,7 +29,9 @@ export function AppearancePage() {
               <span>
                 <span className="status-dot" /> YOUR LIVE PREVIEW
               </span>
-              <span>{goldenPalette.name}</span>
+              <span className="preview-palette-label">
+                Signature palette · <strong>{goldenPalette.name}</strong>
+              </span>
             </div>
             <GlassBloom />
             <div className="preview-glass-card glass">
@@ -55,7 +57,10 @@ export function AppearancePage() {
               </span>
             </div>
           </div>
-          <p className="preview-footnote">Your changes flow through the whole website.</p>
+          <p className="preview-footnote">
+            Your changes flow through the whole website. {goldenPalette.name} is our signature
+            palette — more themes coming soon.
+          </p>
         </div>
 
         <section className="appearance-controls" aria-label="Appearance preferences">

@@ -23,6 +23,7 @@ type Props = {
   conversations: Conversation[];
   activeId: string | null;
   open: boolean;
+  modalOpen?: boolean;
   onClose: () => void;
   onNewChat: () => void;
   onRename: (id: string, title: string) => void;
@@ -53,6 +54,7 @@ export function ChatSidebar({
   conversations,
   activeId,
   open,
+  modalOpen = false,
   onClose,
   onNewChat,
   onRename,
@@ -218,7 +220,7 @@ export function ChatSidebar({
         aria-label="Chat sidebar"
         role={open ? 'dialog' : undefined}
         aria-modal={open ? true : undefined}
-        inert={mobile && !open ? true : undefined}
+        inert={modalOpen || (mobile && !open) ? true : undefined}
       >
         <div className="chat-brand-row">
           <AppLink href="/" className="brand" aria-label="PriyoGPT home">

@@ -9,6 +9,14 @@
   contain: strict;
 }
 
+.ash-veil {
+  position: absolute;
+  inset: 0;
+  background: var(--page);
+  pointer-events: none;
+  will-change: opacity;
+}
+
 .ash-frozen-frame {
   position: absolute;
   top: 0;

@@ -5,103 +5,15 @@ import { accountRequest } from '../account/api';
 import type { UsageRecord } from '../account/types';
 import { GlassButton } from '../components/ui/GlassButton';
 import { UsageIndicator } from '../components/account/UsageIndicator';
+import { AuthForm } from '../components/account/AuthForm';
 import { formatCredits } from '../account/format';
 
 const publicModels = { standard: 'PriyoGPT', pro: 'PriyoGPT Pro', max: 'PriyoGPT Max' };
 
 function SignIn() {
-  const { authenticate } = useAccount();
-  const [mode, setMode] = useState<'login' | 'register'>('login');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const submitting = useRef(false);
-  const submit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (submitting.current) return;
-    submitting.current = true;
-    setBusy(true);
-    setError('');
-    const form = event.currentTarget;
-    const data = new FormData(form);
-    try {
-      await authenticate(mode, String(data.get('username')), String(data.get('password')));
-    } catch (error) {
-      setError(error instanceof Error ? error.message : 'Please try again.');
-    } finally {
-      const field = form.elements.namedItem('password') as HTMLInputElement;
-      field.value = '';
-      submitting.current = false;
-      setBusy(false);
-    }
-  };
   return (
     <section className="account-card glass" aria-label="Account access">
-      <div className="account-tabs" aria-label="Account action">
-        <GlassButton
-          aria-pressed={mode === 'login'}
-          onClick={() => {
-            setMode('login');
-            setError('');
-          }}
-          disabled={busy}
-        >
-          Sign in
-        </GlassButton>
-        <GlassButton
-          aria-pressed={mode === 'register'}
-          onClick={() => {
-            setMode('register');
-            setError('');
-          }}
-          disabled={busy}
-        >
-          Create account
-        </GlassButton>
-      </div>
-      <h2>{mode === 'login' ? 'Welcome back.' : 'Your space starts here.'}</h2>
-      <p>Just a username and password. No email or phone number.</p>
-      <form onSubmit={submit} aria-busy={busy}>
-        <fieldset disabled={busy} className="account-fields">
-          <label htmlFor="username">Username</label>
-          <input
-            id="username"
-            name="username"
-            autoComplete="username"
-            autoCapitalize="none"
-            spellCheck={false}
-            minLength={3}
-            maxLength={32}
-            pattern="[A-Za-z0-9_]{3,32}"
-            required
-            aria-describedby="username-help"
-          />
-          <p id="username-help">
-            3–32 letters, numbers or underscores. Usernames are unique, regardless of letter case.
-          </p>
-          <label htmlFor="password">Password</label>
-          <input
-            key={mode}
-            id="password"
-            name="password"
-            type="password"
-            autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-            minLength={8}
-            maxLength={128}
-            required
-            aria-describedby="password-help"
-          />
-          <p id="password-help">Use 8–128 characters. A long passphrase works well.</p>
-          <GlassButton type="submit" variant="primary">
-            {busy ? 'Please wait…' : mode === 'login' ? 'Sign in to PriyoGPT' : 'Create my account'}{' '}
-            <ArrowRight size={16} />
-          </GlassButton>
-        </fieldset>
-        {error && (
-          <p className="account-notice" role="alert">
-            {error}
-          </p>
-        )}
-      </form>
+      <AuthForm idPrefix="account" />
     </section>
   );
 }

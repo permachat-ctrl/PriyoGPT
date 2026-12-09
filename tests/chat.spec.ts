@@ -1,5 +1,26 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+
+async function mockSignedInSession(page: Page, userId = 'chat-test-user') {
+  await page.route('**/api/auth/session', (route) =>
+    route.fulfill({
+      json: {
+        user: {
+          id: userId,
+          username: 'chat_tester',
+          role: 'user',
+          createdAt: new Date().toISOString(),
+        },
+        csrfToken: 'chat-test-csrf',
+      },
+    }),
+  );
+  await page.route('**/api/usage', (route) =>
+    route.fulfill({
+      json: { percentage: 100, remaining: '1000', allocated: '1000', lowUsage: false },
+    }),
+  );
+}
 
 test('home CTAs open the enabled chat interface without contacting the provider in the browser', async ({
   page,
@@ -22,40 +43,59 @@ test('home CTAs open the enabled chat interface without contacting the provider 
   expect(outsideRequests).toEqual([]);
 });
 
-test('Enter reaches the real backend, shows sign-in errors, and preserves the message for retry', async ({
+test('signed-out welcome shows starter prompts and clicking Send opens a smooth sign-in modal that sends after auth', async ({
   page,
-}) => {
+}, testInfo) => {
   const requests: string[] = [];
   page.on('request', (request) => {
     if (request.method() === 'POST') requests.push(request.url());
   });
   await page.goto('/chat');
+  const starters = page.locator('.starter-prompt');
+  await expect(starters).toHaveCount(4);
+  await expect(
+    page.getByText('Draft a message or pick a starter — sign in when you’re ready to send.'),
+  ).toBeVisible();
+
+  await starters.first().click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText(
+    'Your message is saved in the box and will be sent as soon as you sign in.',
+  );
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+
   const input = page.getByRole('textbox', { name: 'Message PriyoGPT' });
+  await expect(input).not.toHaveValue('');
   await input.fill('A first conversation');
   await input.press('Enter');
+  await expect(dialog).toBeVisible();
+  expect(requests).toHaveLength(0);
+  await expect(page).toHaveURL('/chat');
+
+  const username = 'modal_' + testInfo.project.name + '_' + Date.now().toString(36);
+  await dialog.getByRole('button', { name: 'Create account', exact: true }).click();
+  await dialog.getByLabel('Username', { exact: true }).fill(username);
+  await dialog.getByLabel('Password', { exact: true }).fill('browser-only modal passphrase');
+  await dialog.getByRole('button', { name: 'Create my account' }).click();
+
+  await expect(dialog).toHaveCount(0);
   await expect(page).toHaveURL(/\/chat\/[a-zA-Z0-9-]+$/);
   await expect(page.getByRole('article', { name: 'Your message', exact: true })).toHaveCount(1);
-  await expect(page.getByText('Saved locally · not sent')).toBeVisible();
-  await expect(page.getByRole('alert')).toContainText('Please sign in to continue.');
-  await expect(
-    page.getByRole('alert').getByRole('link', { name: 'Sign in', exact: true }),
-  ).toBeVisible();
-  await expect(page.getByRole('article', { name: 'PriyoGPT response', exact: true })).toHaveCount(
-    0,
+  await expect(page.locator('.chat-message--user .message-body')).toHaveText(
+    'A first conversation',
   );
-  await expect(input).toHaveValue('');
-  await expect(input).toBeFocused();
-  await input.fill('A second thought');
-  await page.getByRole('button', { name: 'Send message' }).click();
-  await expect(page.getByRole('article', { name: 'Your message', exact: true })).toHaveCount(2);
-  await expect(page.getByRole('alert')).toContainText('Please sign in to continue.');
-  expect(requests).toHaveLength(2);
-  expect(requests.every((url) => url.endsWith('/api/generate'))).toBe(true);
+  await expect(page.getByRole('article', { name: 'PriyoGPT response', exact: true })).toContainText(
+    'Test gateway response for standard.',
+  );
+  expect(requests.some((url) => url.endsWith('/api/generate'))).toBe(true);
 });
 
 test('empty messages are prevented, Shift+Enter adds a line, and the composer grows', async ({
   page,
 }) => {
+  await mockSignedInSession(page);
   await page.goto('/chat');
   const input = page.getByRole('textbox', { name: 'Message PriyoGPT' });
   const send = page.getByRole('button', { name: 'Send message' });
@@ -81,6 +121,7 @@ test('empty messages are prevented, Shift+Enter adds a line, and the composer gr
 });
 
 test('IME composition does not submit on Enter', async ({ page }) => {
+  await mockSignedInSession(page);
   await page.goto('/chat');
   const input = page.getByRole('textbox', { name: 'Message PriyoGPT' });
   await input.fill('A composed message');
@@ -93,6 +134,7 @@ test('IME composition does not submit on Enter', async ({ page }) => {
 });
 
 test('history restores conversations and direct-refresh links', async ({ page }, testInfo) => {
+  await mockSignedInSession(page);
   await page.goto('/chat');
   await page.getByRole('textbox').fill('The first conversation');
   await page.getByRole('button', { name: 'Send message' }).click();
@@ -153,6 +195,7 @@ test('missing conversation links recover to a new conversation', async ({ page }
 });
 
 test('chat works in memory when local storage is blocked', async ({ page }) => {
+  await mockSignedInSession(page);
   await page.addInitScript(() => {
     Storage.prototype.getItem = () => {
       throw new DOMException('Blocked', 'SecurityError');
@@ -174,6 +217,7 @@ test('chat works in memory when local storage is blocked', async ({ page }) => {
 });
 
 test('long messages stay within the page and the message area scrolls', async ({ page }) => {
+  await mockSignedInSession(page);
   await page.goto('/chat');
   const input = page.getByRole('textbox');
   await input.fill('LongMessage'.repeat(160));
@@ -206,6 +250,7 @@ test('long messages stay within the page and the message area scrolls', async ({
 test('message text is rendered safely and populated chat meets accessibility checks', async ({
   page,
 }) => {
+  await mockSignedInSession(page);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/chat');
   const content = '<img src=x onerror="alert(1)"> & a plain text message';

@@ -16,26 +16,25 @@ async function setup(page: Page) {
   await page.clock.install({ time: start });
   await page.addInitScript(() => {
     const date = new Date().toISOString();
-    localStorage.setItem(
-      'priyogpt.conversations.v1',
-      JSON.stringify([
-        {
-          id: 'transition-fixture',
-          title: 'Preserved conversation',
-          createdAt: date,
-          updatedAt: date,
-          messages: [
-            {
-              id: 'transition-message',
-              role: 'user',
-              content: 'Keep this message across pages.',
-              createdAt: date,
-              delivery: 'local',
-            },
-          ],
-        },
-      ]),
-    );
+    const seeded = JSON.stringify([
+      {
+        id: 'transition-fixture',
+        title: 'Preserved conversation',
+        createdAt: date,
+        updatedAt: date,
+        messages: [
+          {
+            id: 'transition-message',
+            role: 'user',
+            content: 'Keep this message across pages.',
+            createdAt: date,
+            delivery: 'local',
+          },
+        ],
+      },
+    ]);
+    localStorage.setItem('priyogpt.conversations.v1', seeded);
+    localStorage.setItem('priyogpt.conversations.v1.user.transition-user', seeded);
   });
 }
 
@@ -181,12 +180,37 @@ test('in-page anchors and message URL updates stay in place; saved chats and New
   await expect(page).toHaveURL('/#experience');
   await linkTo(page, '/');
   await expect(page.locator(layers)).toHaveCount(0);
+  await page.route('**/api/auth/session', (route) =>
+    route.fulfill({
+      json: {
+        user: {
+          id: 'transition-user',
+          username: 'transition_tester',
+          role: 'user',
+          createdAt: new Date().toISOString(),
+        },
+        csrfToken: 'transition-test-csrf',
+      },
+    }),
+  );
+  await page.route('**/api/usage', (route) =>
+    route.fulfill({
+      json: { percentage: 100, remaining: '1000', allocated: '1000', lowUsage: false },
+    }),
+  );
+  await page.route('**/api/generate', (route) =>
+    route.fulfill({
+      status: 503,
+      contentType: 'application/json',
+      body: JSON.stringify({ error: { code: 'UNAVAILABLE', message: 'Gateway unavailable.' } }),
+    }),
+  );
   await openPage(page, '/chat');
   await page.getByRole('textbox').fill('A message must not be interrupted.');
   await page.getByRole('button', { name: 'Send message' }).click();
   await expect(page.locator(layers)).toHaveCount(0);
   const chatUrl = page.url();
-  await expect(page.getByRole('alert')).toContainText('Please sign in');
+  await expect(page.getByRole('alert')).toContainText('Gateway unavailable.');
   if (testInfo.project.name === 'mobile')
     await page.getByRole('button', { name: 'Open chat history' }).click();
   await page.getByRole('link', { name: 'Preserved conversation', exact: true }).click();

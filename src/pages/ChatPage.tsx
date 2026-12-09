@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowUpRight,
   Compass,
@@ -9,13 +9,14 @@ import {
   PenLine,
   Plus,
   Plug,
+  Sparkles,
 } from 'lucide-react';
 import { ChatSidebar } from '../components/chat/ChatSidebar';
 import { ChatComposer } from '../components/chat/ChatComposer';
 import { MessageList } from '../components/chat/MessageList';
+import { SignInModal } from '../components/chat/SignInModal';
 import { ThemeToggle } from '../components/ui/ThemeToggle';
 import { GlassButton } from '../components/ui/GlassButton';
-import { AppLink } from '../components/ui/AppLink';
 import { Logo } from '../components/ui/Logo';
 import { useChat } from '../chat/chat-context';
 import { useAccount } from '../account/context';
@@ -37,16 +38,23 @@ const starterPrompts = [
     text: 'Help me find the right words',
     prompt: 'Help me find the right words for a message I need to send.',
   },
+  {
+    Icon: Sparkles,
+    text: 'Brainstorm a fresh angle',
+    prompt: 'Help me brainstorm a fresh perspective on an idea I’m exploring.',
+  },
 ] as const;
 
 export function ChatPage({ conversationId }: { conversationId: string | null }) {
   const { conversations, requests, storageAvailable, store, configured } = useChat();
   const { status, user } = useAccount();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [signInModalOpen, setSignInModalOpen] = useState(false);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [selectedModels, setSelectedModels] = useState<Record<string, 'standard' | 'pro' | 'max'>>(
     {},
   );
+  const pendingSendRef = useRef<{ text: string; model: 'standard' | 'pro' | 'max' } | null>(null);
   const closeSidebar = useCallback(() => setSidebarOpen(false), []);
   const conversation = conversations.find((item) => item.id === conversationId);
   const draftKey = conversationId ?? 'new';
@@ -68,6 +76,17 @@ export function ChatPage({ conversationId }: { conversationId: string | null }) 
     if (conversation) document.title = `${conversation.title} — PriyoGPT`;
   }, [conversation]);
 
+  useEffect(() => {
+    if (!user || !pendingSendRef.current) return;
+    const pending = pendingSendRef.current;
+    pendingSendRef.current = null;
+    const id = store.send(null, pending.text, pending.model);
+    if (id) {
+      setDrafts((current) => ({ ...current, new: '', [draftKey]: '' }));
+      if (id !== conversationId) navigate(`/chat/${id}`, { inPlace: true });
+    }
+  }, [user, store, draftKey, conversationId]);
+
   if (status === 'loading') {
     return (
       <div className="chat-shell">
@@ -83,6 +102,11 @@ export function ChatPage({ conversationId }: { conversationId: string | null }) 
 
   const fillStarter = (prompt: string) => {
     setDrafts((current) => ({ ...current, [draftKey]: prompt }));
+    if (!user && configured) {
+      pendingSendRef.current = null;
+      setSignInModalOpen(true);
+      return;
+    }
     requestAnimationFrame(() => {
       const input = document.getElementById('chat-message');
       if (!(input instanceof HTMLTextAreaElement)) return;
@@ -108,7 +132,14 @@ export function ChatPage({ conversationId }: { conversationId: string | null }) 
   };
 
   const send = () => {
-    const id = store.send(conversationId, drafts[draftKey] ?? '', selectedModel);
+    const text = drafts[draftKey] ?? '';
+    if (!text.trim()) return;
+    if (!user && configured) {
+      pendingSendRef.current = { text, model: selectedModel };
+      setSignInModalOpen(true);
+      return;
+    }
+    const id = store.send(conversationId, text, selectedModel);
     if (!id) return;
     setDrafts((current) => ({ ...current, [draftKey]: '' }));
     // The first message assigns an address to the current chat; it does not leave this page.
@@ -124,6 +155,7 @@ export function ChatPage({ conversationId }: { conversationId: string | null }) 
         conversations={conversations}
         activeId={conversationId}
         open={sidebarOpen}
+        modalOpen={signInModalOpen}
         onClose={closeSidebar}
         onNewChat={newChat}
         onRename={(id, title) => {
@@ -135,7 +167,7 @@ export function ChatPage({ conversationId }: { conversationId: string | null }) 
         id="main-content"
         className="chat-workspace"
         tabIndex={-1}
-        inert={sidebarOpen ? true : undefined}
+        inert={sidebarOpen || signInModalOpen ? true : undefined}
       >
         <header className="workspace-header">
           <div className="workspace-heading">
@@ -240,28 +272,36 @@ export function ChatPage({ conversationId }: { conversationId: string | null }) 
                   <MessageCircle size={14} />
                   <span>Your words. Your pace. Your space.</span>
                 </div>
-                {user ? (
-                  <div className="starter-prompts" aria-label="Conversation starters">
-                    {starterPrompts.map(({ Icon, text, prompt }) => (
-                      <button
-                        key={text}
-                        type="button"
-                        className="starter-prompt glass"
-                        onClick={() => fillStarter(prompt)}
-                      >
-                        <Icon size={15} strokeWidth={1.6} aria-hidden="true" />
-                        <span>{text}</span>
-                      </button>
-                    ))}
+                <div className="starter-prompts" aria-label="Conversation starters">
+                  {starterPrompts.map(({ Icon, text, prompt }) => (
+                    <button
+                      key={text}
+                      type="button"
+                      className="starter-prompt glass"
+                      onClick={() => fillStarter(prompt)}
+                    >
+                      <Icon size={15} strokeWidth={1.6} aria-hidden="true" />
+                      <span>{text}</span>
+                    </button>
+                  ))}
+                </div>
+                {!user && configured && (
+                  <div className="welcome-signin">
+                    <LockKeyhole size={14} strokeWidth={1.7} aria-hidden="true" />
+                    <span>
+                      Draft a message or pick a starter — sign in when you’re ready to send.
+                    </span>
+                    <button
+                      type="button"
+                      className="welcome-signin-button"
+                      onClick={() => {
+                        pendingSendRef.current = null;
+                        setSignInModalOpen(true);
+                      }}
+                    >
+                      Sign in
+                    </button>
                   </div>
-                ) : (
-                  configured && (
-                    <div className="welcome-signin">
-                      <LockKeyhole size={14} strokeWidth={1.7} aria-hidden="true" />
-                      <span>Sign in to send messages to PriyoGPT.</span>
-                      <AppLink href="/account">Sign in</AppLink>
-                    </div>
-                  )
                 )}
               </>
             )}
@@ -293,6 +333,20 @@ export function ChatPage({ conversationId }: { conversationId: string | null }) 
           />
         )}
       </main>
+      <SignInModal
+        open={signInModalOpen}
+        hasPendingMessage={Boolean((drafts[draftKey] ?? '').trim())}
+        onClose={() => {
+          pendingSendRef.current = null;
+          setSignInModalOpen(false);
+        }}
+        onAuthenticated={() => {
+          setSignInModalOpen(false);
+          if (!pendingSendRef.current) {
+            requestAnimationFrame(() => document.getElementById('chat-message')?.focus());
+          }
+        }}
+      />
     </div>
   );
 }

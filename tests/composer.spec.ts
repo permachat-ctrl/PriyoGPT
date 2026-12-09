@@ -1,5 +1,26 @@
-import { test, expect, type Locator } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+
+async function mockSignedInSession(page: Page) {
+  await page.route('**/api/auth/session', (route) =>
+    route.fulfill({
+      json: {
+        user: {
+          id: 'composer-test-user',
+          username: 'composer_tester',
+          role: 'user',
+          createdAt: new Date().toISOString(),
+        },
+        csrfToken: 'composer-test-csrf',
+      },
+    }),
+  );
+  await page.route('**/api/usage', (route) =>
+    route.fulfill({
+      json: { percentage: 100, remaining: '1000', allocated: '1000', lowUsage: false },
+    }),
+  );
+}
 
 async function settleResize(input: Locator) {
   await input.evaluate(async (element) => {
@@ -12,6 +33,7 @@ async function settleResize(input: Locator) {
 }
 
 test('draft growth is capped, scrollable, and resets after sending', async ({ page }) => {
+  await mockSignedInSession(page);
   await page.goto('/chat');
   const input = page.getByRole('textbox', { name: 'Message PriyoGPT' });
   const send = page.getByRole('button', { name: 'Send message' });
@@ -161,6 +183,7 @@ test('stop stays available with an empty draft and Enter cannot send during gene
       .catch(() => {});
   });
   try {
+    await mockSignedInSession(page);
     await page.goto('/chat');
     const input = page.getByRole('textbox');
     await input.fill('Start a response');

@@ -37,7 +37,9 @@ test('enabled chat streams, retries gateway errors, changes model and refreshes 
   expect(sent).toHaveLength(2);
   expect(sent[0].model).toBe('max');
   expect(sent[1].message).toEqual(sent[0].message);
-  expect(JSON.stringify(sent)).not.toMatch(/test-only-key|gpt-4\.1|claude-opus|gemini-4|creditsMicro|password/);
+  expect(JSON.stringify(sent)).not.toMatch(
+    /test-only-key|gpt-4\.1|claude-opus|gemini-4|creditsMicro|password/,
+  );
   const conversationUrl = page.url();
   await page.reload();
   await expect(page.getByRole('combobox', { name: /AI model/ })).toContainText('PriyoGPT Max');
@@ -79,6 +81,24 @@ test('enabled chat streams, retries gateway errors, changes model and refreshes 
 test('a stopped or failed stream keeps partial text and allows an explicit retry', async ({
   page,
 }) => {
+  await page.route('**/api/auth/session', (route) =>
+    route.fulfill({
+      json: {
+        user: {
+          id: 'generation-retry-user',
+          username: 'retry_tester',
+          role: 'user',
+          createdAt: new Date().toISOString(),
+        },
+        csrfToken: 'retry-test-csrf',
+      },
+    }),
+  );
+  await page.route('**/api/usage', (route) =>
+    route.fulfill({
+      json: { percentage: 100, remaining: '1000', allocated: '1000', lowUsage: false },
+    }),
+  );
   // Test-only transport fixture: never included in the application or used as a production response.
   await page.route('**/api/generate', (route) =>
     route.fulfill({

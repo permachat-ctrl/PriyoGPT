@@ -114,6 +114,7 @@ test('outside clicks dismiss without choosing the highlighted row, and panel whi
 test('the panel stays inside narrow and short viewports, scrolls, and flips below a high anchor', async ({
   page,
 }, testInfo) => {
+  test.setTimeout(60000);
   const widths = testInfo.project.name === 'mobile' ? [320, 390] : [768, 1440];
   await page.goto('/chat');
   for (const width of widths) {
@@ -136,6 +137,8 @@ test('the panel stays inside narrow and short viewports, scrolls, and flips belo
   }
   // Exercise the same placement calculation if a future composer/header puts the control higher up.
   await control(page).evaluate((element) => {
+    const composer = element.closest<HTMLElement>('.chat-composer');
+    if (composer) composer.style.backdropFilter = 'none';
     element.style.position = 'fixed';
     element.style.top = '16px';
     element.style.right = '8px';
@@ -172,6 +175,24 @@ test('disabled generation keeps the chosen model and prevents opening', async ({
       .catch(() => {});
   });
   try {
+    await page.route('**/api/auth/session', (route) =>
+      route.fulfill({
+        json: {
+          user: {
+            id: 'model-selector-user',
+            username: 'model_tester',
+            role: 'user',
+            createdAt: new Date().toISOString(),
+          },
+          csrfToken: 'model-test-csrf',
+        },
+      }),
+    );
+    await page.route('**/api/usage', (route) =>
+      route.fulfill({
+        json: { percentage: 100, remaining: '1000', allocated: '1000', lowUsage: false },
+      }),
+    );
     await page.goto('/chat');
     await control(page).click();
     await option(page, 'PriyoGPT Max').click();

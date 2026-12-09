@@ -48,7 +48,7 @@
   --aurora-b: 235, 208, 148;
   --aurora-c: 184, 142, 58;
   --aurora-opacity: 0.5;
-  --header-glass: rgba(251, 248, 241, 0.9);
+  --header-glass: rgba(251, 248, 241, 0.97);
   --card-tint: rgba(255, 253, 247, 0.62);
   --card-glow: rgba(133, 97, 20, 0.16);
   /* Supplied, licensed Anthropic Sans optical families share the existing roles. */
@@ -125,7 +125,7 @@
   --aurora-b: 146, 106, 48;
   --aurora-c: 120, 88, 34;
   --aurora-opacity: 0.42;
-  --header-glass: rgba(27, 24, 18, 0.88);
+  --header-glass: rgba(27, 24, 18, 0.96);
   --card-tint: rgba(37, 32, 23, 0.55);
   --card-glow: rgba(224, 186, 102, 0.14);
 }

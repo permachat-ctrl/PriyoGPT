@@ -2,10 +2,17 @@ import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { messageFixture, markdownSample, codeSample } from './support/message-fixture';
 
-async function seed(page: Page, fixture = messageFixture) {
-  await page.addInitScript((conversation) => {
-    localStorage.setItem('priyogpt.conversations.v1', JSON.stringify([conversation]));
-  }, fixture);
+async function seed(
+  page: Page,
+  fixture = messageFixture,
+  storageKey = 'priyogpt.conversations.v1',
+) {
+  await page.addInitScript(
+    ({ conversation, key }) => {
+      localStorage.setItem(key, JSON.stringify([conversation]));
+    },
+    { conversation: fixture, key: storageKey },
+  );
   await page.goto('/chat/' + fixture.id);
   await page.evaluate(() => document.fonts.ready);
 }
@@ -143,6 +150,24 @@ test('long text, wide code, tables and untrusted Markdown stay safe on narrow sc
 test('streaming keeps code nodes stable, follows the bottom and respects scrolling up', async ({
   page,
 }) => {
+  await page.route('**/api/auth/session', (route) =>
+    route.fulfill({
+      json: {
+        user: {
+          id: 'messages-stream-user',
+          username: 'stream_tester',
+          role: 'user',
+          createdAt: new Date().toISOString(),
+        },
+        csrfToken: 'stream-test-csrf',
+      },
+    }),
+  );
+  await page.route('**/api/usage', (route) =>
+    route.fulfill({
+      json: { percentage: 100, remaining: '1000', allocated: '1000', lowUsage: false },
+    }),
+  );
   await page.addInitScript(() => {
     const original = window.fetch;
     window.fetch = async (...args) => {
@@ -161,7 +186,7 @@ test('streaming keeps code nodes stable, follows the bottom and respects scrolli
       return original(...args);
     };
   });
-  await seed(page);
+  await seed(page, messageFixture, 'priyogpt.conversations.v1.user.messages-stream-user');
   const input = page.getByRole('textbox');
   await input.fill('Show a streamed code example');
   await input.press('Enter');

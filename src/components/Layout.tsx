@@ -17,8 +17,7 @@ function Header({ pathname }: { pathname: string }) {
   const menuButton = useRef<HTMLButtonElement>(null);
   const header = useRef<HTMLElement>(null);
   useEffect(() => {
-    const update = () =>
-      header.current?.classList.toggle('is-scrolled', window.scrollY > 8);
+    const update = () => header.current?.classList.toggle('is-scrolled', window.scrollY > 4);
     update();
     window.addEventListener('scroll', update, { passive: true });
     return () => window.removeEventListener('scroll', update);

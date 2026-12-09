@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, type ReactNode } from 'react';
 import { chatClient, type ChatClient } from './client';
 import { ChatContext } from './chat-context';
 import { browserChatStorage } from './storage';
@@ -13,23 +13,8 @@ export function ChatProvider({
   client?: ChatClient;
 }) {
   const { user } = useAccount();
-  return (
-    <SessionChatProvider key={user?.id || 'guest'} userId={user?.id} client={client}>
-      {children}
-    </SessionChatProvider>
-  );
-}
-
-function SessionChatProvider({
-  children,
-  userId,
-  client,
-}: {
-  children: ReactNode;
-  userId?: string;
-  client: ChatClient;
-}) {
-  const [store] = useState(
+  const userId = user?.id;
+  const store = useMemo(
     () =>
       new ChatStore(
         client,
@@ -40,6 +25,7 @@ function SessionChatProvider({
             }
           : browserChatStorage,
       ),
+    [client, userId],
   );
   useEffect(() => () => store.stopAll(), [store]);
   return <ChatContext.Provider value={store}>{children}</ChatContext.Provider>;
