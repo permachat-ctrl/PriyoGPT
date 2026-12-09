@@ -10,10 +10,10 @@
 :root[data-cursor='custom'] .custom-cursor {
   display: block;
 }
-/* Yield to native cursors over interactive controls, inputs, and text areas. */
-:root[data-cursor='custom']:not([data-cursor-native='true']),
-:root[data-cursor='custom']:not([data-cursor-native='true']) body,
-:root[data-cursor='custom']:not([data-cursor-native='true']) body * {
+/* The native cursor stays hidden while the custom companion is active. */
+:root[data-cursor='custom'],
+:root[data-cursor='custom'] body,
+:root[data-cursor='custom'] body * {
   cursor: none !important;
 }
 
@@ -39,12 +39,6 @@
   opacity: 0.72;
 }
 
-.custom-cursor.is-suppressed .custom-cursor-dot,
-.custom-cursor.is-suppressed .custom-cursor-ring {
-  opacity: 0;
-  transition-duration: 110ms;
-}
-
 .custom-cursor.is-idle .custom-cursor-ring {
   opacity: 0;
   transition-duration: 200ms;
@@ -68,11 +62,22 @@
   background: transparent;
 }
 
+.custom-cursor.is-hover .custom-cursor-ring {
+  width: 40px;
+  height: 40px;
+  border-color: rgba(var(--accent-rgb), 0.48);
+  background: rgba(var(--accent-rgb), 0.06);
+}
+.custom-cursor.is-hover .custom-cursor-dot {
+  width: 4px;
+  height: 4px;
+}
+
 .custom-cursor.is-down .custom-cursor-ring {
   width: 22px;
   height: 22px;
-  border-color: rgba(var(--accent-rgb), 0.5);
-  background: rgba(var(--accent-rgb), 0.08);
+  border-color: rgba(var(--accent-rgb), 0.55);
+  background: rgba(var(--accent-rgb), 0.1);
 }
 .custom-cursor.is-down .custom-cursor-dot {
   width: 7px;

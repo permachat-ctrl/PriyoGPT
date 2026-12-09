@@ -191,7 +191,7 @@ test('Golden keeps appearance controls accessible at glass extremes', async ({ p
   }
 });
 
-test('sticky header strengthens backdrop over scrolled headings, cursor yields on controls, and Appearance clarifies Golden', async ({
+test('sticky header strengthens backdrop over scrolled headings, custom cursor stays active on controls, and Appearance clarifies Golden', async ({
   page,
 }, testInfo) => {
   await page.goto('/');
@@ -204,11 +204,19 @@ test('sticky header strengthens backdrop over scrolled headings, cursor yields o
 
   if (testInfo.project.name === 'desktop') {
     await page.mouse.move(20, 200);
-    await expect(page.locator('.custom-cursor')).toHaveClass(/is-visible/);
-    await expect(page.locator('.custom-cursor')).not.toHaveClass(/is-suppressed/);
-    await page.getByRole('button', { name: 'Chat & AI' }).hover();
-    await expect(page.locator('.custom-cursor')).toHaveClass(/is-suppressed/);
-    await expect(page.locator('html')).toHaveAttribute('data-cursor-native', 'true');
+    const cursor = page.locator('.custom-cursor');
+    await expect(cursor).toHaveClass(/is-visible/);
+    await expect(cursor).not.toHaveClass(/is-hover/);
+    const button = page.getByRole('button', { name: 'Chat & AI' });
+    await button.hover();
+    await expect(cursor).toHaveClass(/is-visible/);
+    await expect(cursor).toHaveClass(/is-hover/);
+    await expect(page.locator('html')).not.toHaveAttribute('data-cursor-native', 'true');
+    await expect(button).toHaveCSS('cursor', 'none');
+    await page.mouse.down();
+    await expect(cursor).toHaveClass(/is-down/);
+    await page.mouse.up();
+    await expect(cursor).not.toHaveClass(/is-down/);
   }
 
   await page.goto('/appearance');

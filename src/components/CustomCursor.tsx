@@ -1,14 +1,14 @@
 import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 
-const nativeCursorSelector =
-  'a, button, [role="button"], label, summary, select, textarea, input, [contenteditable="true"], .chat-composer, [data-cursor="hover"]';
+const interactiveSelector =
+  'a, button, [role="button"], label, summary, select, textarea, input, [contenteditable="true"], [data-cursor="hover"]';
 const idleTimeoutMs = 650;
 
 /**
  * Theme-aware pointer companion. A subtle golden dot tracks the pointer directly while a
- * soft ring trails it over open canvas, yielding to native cursors over inputs and buttons
- * and fading when idle.
+ * soft ring trails it, adapting smoothly over interactive controls and fading when idle on
+ * open canvas.
  */
 export function CustomCursor() {
   const layer = useRef<HTMLDivElement>(null);
@@ -27,7 +27,7 @@ export function CustomCursor() {
     let ringX = -100;
     let ringY = -100;
     let visible = false;
-    let suppressed = false;
+    let hovering = false;
 
     const active = () =>
       finePointer.matches &&
@@ -62,36 +62,25 @@ export function CustomCursor() {
     };
 
     const startRing = () => {
-      if (!ringFrame && !suppressed) ringFrame = requestAnimationFrame(settleRing);
+      if (!ringFrame) ringFrame = requestAnimationFrame(settleRing);
     };
 
     const resetIdle = () => {
       layer.current?.classList.remove('is-idle');
       window.clearTimeout(idleTimer);
-      if (visible && !suppressed) {
+      if (visible && !hovering) {
         idleTimer = window.setTimeout(() => {
           layer.current?.classList.add('is-idle');
         }, idleTimeoutMs);
       }
     };
 
-    const setSuppressed = (target: EventTarget | null) => {
-      const next = target instanceof Element && Boolean(target.closest(nativeCursorSelector));
-      if (next === suppressed) return;
-      suppressed = next;
-      layer.current?.classList.toggle('is-suppressed', next);
-      if (next) {
-        root.dataset.cursorNative = 'true';
-        window.clearTimeout(idleTimer);
-        if (ringFrame) cancelAnimationFrame(ringFrame);
-        ringFrame = 0;
-      } else {
-        delete root.dataset.cursorNative;
-        ringX = pointerX;
-        ringY = pointerY;
-        paintRing();
-        resetIdle();
-      }
+    const setHover = (target: EventTarget | null) => {
+      const next = target instanceof Element && Boolean(target.closest(interactiveSelector));
+      if (next === hovering) return;
+      hovering = next;
+      layer.current?.classList.toggle('is-hover', next);
+      resetIdle();
     };
 
     const show = (target: EventTarget | null) => {
@@ -102,7 +91,7 @@ export function CustomCursor() {
         paintRing();
         layer.current?.classList.add('is-visible');
       }
-      setSuppressed(target);
+      setHover(target);
       paintDot();
       startRing();
       resetIdle();
@@ -117,23 +106,28 @@ export function CustomCursor() {
 
     const hide = () => {
       visible = false;
-      suppressed = false;
-      delete root.dataset.cursorNative;
+      hovering = false;
       window.clearTimeout(idleTimer);
-      layer.current?.classList.remove('is-visible', 'is-suppressed', 'is-idle', 'is-down');
+      layer.current?.classList.remove('is-visible', 'is-hover', 'is-idle', 'is-down');
       if (ringFrame) cancelAnimationFrame(ringFrame);
       ringFrame = 0;
     };
 
     const down = (event: PointerEvent) => {
       if (!active()) return;
-      setSuppressed(event.target);
-      if (!suppressed) layer.current?.classList.add('is-down');
+      setHover(event.target);
+      layer.current?.classList.add('is-down');
       resetIdle();
     };
-    const up = () => layer.current?.classList.remove('is-down');
+    const up = () => {
+      layer.current?.classList.remove('is-down');
+      if (active() && pointerX >= 0 && pointerY >= 0) {
+        setHover(document.elementFromPoint(pointerX, pointerY));
+      }
+      resetIdle();
+    };
     const over = (event: PointerEvent) => {
-      if (active()) setSuppressed(event.target);
+      if (active()) setHover(event.target);
     };
 
     const sync = () => {
@@ -171,7 +165,6 @@ export function CustomCursor() {
       window.clearTimeout(idleTimer);
       if (ringFrame) cancelAnimationFrame(ringFrame);
       delete root.dataset.cursor;
-      delete root.dataset.cursorNative;
     };
   }, []);
 
