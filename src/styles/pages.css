@@ -200,6 +200,7 @@
     radial-gradient(60% 58% at 52% 52%, var(--surface), transparent 78%);
   opacity: var(--ambient-opacity);
   filter: blur(8px);
+  transform: translateZ(0);
 }
 .hero-visual::after {
   content: '';
@@ -216,6 +217,7 @@
     rgba(var(--accent-rgb), 0.06) 75%,
     transparent 76%
   );
+  will-change: transform;
   animation: spin-slow 68s linear infinite;
 }
 .sculpture-stage {
@@ -509,7 +511,8 @@
 .marquee-scroll-offset--right {
   transform: translate3d(calc(var(--marquee-scroll, 0) * 72px), 0, 0);
 }
-.hero-marquee.is-paused .marquee-track {
+.hero-marquee.is-paused .marquee-track,
+.hero-marquee[data-offscreen='true'] .marquee-track {
   animation-play-state: paused;
 }
 .marquee-filtered-grid {
@@ -561,6 +564,8 @@
 .marquee-card {
   position: relative;
   isolation: isolate;
+  contain: layout style paint;
+  backface-visibility: hidden;
   width: 298px;
   flex-shrink: 0;
   padding: 17px 19px 18px;
@@ -573,6 +578,13 @@
     transform 0.35s var(--ease),
     border-color 0.35s var(--ease),
     box-shadow 0.35s var(--ease);
+}
+/* Avoid 24 simultaneous per-frame backdrop blurs inside the moving marquee tracks. */
+.marquee-stack .marquee-card {
+  backdrop-filter: none;
+  background:
+    linear-gradient(168deg, rgba(var(--reflection-rgb), 0.34), transparent 46%),
+    rgba(var(--glass-rgb), calc(var(--glass-alpha) + 0.16));
 }
 .marquee-card::before {
   content: '';
@@ -587,6 +599,7 @@
     transparent 74%
   );
   opacity: 0;
+  will-change: opacity;
   transition: opacity 0.35s var(--ease);
 }
 .marquee-card:hover {
@@ -794,11 +807,13 @@
 @media (min-width: 901px) and (prefers-reduced-motion: no-preference) {
   :root:not([data-motion='reduced']) .principle-card:nth-child(2) {
     translate: 0 calc((var(--experience-scroll, 0.5) - 0.5) * -22px);
+    will-change: translate;
   }
 }
 .principle-card {
   position: relative;
   isolation: isolate;
+  contain: layout style;
   border: 1px solid rgba(var(--accent-rgb), 0.1);
   border-radius: 24px;
   background:
@@ -1034,6 +1049,7 @@
     radial-gradient(48% 52% at 38% 44%, rgba(var(--accent-rgb), 0.26), transparent 70%),
     radial-gradient(44% 48% at 68% 62%, rgba(var(--aurora-b), 0.24), transparent 72%);
   filter: blur(10px);
+  will-change: transform;
   animation: aurora-drift 32s ease-in-out infinite alternate;
 }
 .closing-inner::after {
@@ -1087,6 +1103,7 @@
   inset: -12px;
   border-radius: 50%;
   border: 1px dashed rgba(var(--accent-rgb), 0.22);
+  will-change: transform;
   animation: spin-slow 40s linear infinite;
 }
 .closing-flower .logo-mark {

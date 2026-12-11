@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 
 function prefersReducedMotion(): boolean {
   return (
-    typeof window !== 'undefined' &&
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    typeof document !== 'undefined' &&
+    (document.documentElement.dataset.motion === 'reduced' ||
+      (typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches))
   );
 }
 

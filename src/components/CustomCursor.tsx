@@ -21,11 +21,13 @@ export function CustomCursor() {
     const coarsePointer = window.matchMedia('(any-pointer: coarse)');
     const lessMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     let ringFrame = 0;
+    let dotFrame = 0;
     let idleTimer = 0;
     let pointerX = -100;
     let pointerY = -100;
     let ringX = -100;
     let ringY = -100;
+    let lastRingTime = 0;
     let visible = false;
     let hovering = false;
 
@@ -36,33 +38,47 @@ export function CustomCursor() {
       root.dataset.motion !== 'reduced';
 
     const paintDot = () => {
+      dotFrame = 0;
       if (dot.current) {
-        dot.current.style.transform = `translate3d(${pointerX}px, ${pointerY}px, 0) translate(-50%, -50%)`;
+        dot.current.style.transform = `translate3d(${pointerX}px, ${pointerY}px, 0)`;
       }
+    };
+
+    const scheduleDot = () => {
+      if (!dotFrame) dotFrame = requestAnimationFrame(paintDot);
     };
 
     const paintRing = () => {
       if (ring.current) {
-        ring.current.style.transform = `translate3d(${ringX}px, ${ringY}px, 0) translate(-50%, -50%)`;
+        ring.current.style.transform = `translate3d(${ringX}px, ${ringY}px, 0)`;
       }
     };
 
-    const settleRing = () => {
-      ringX += (pointerX - ringX) * 0.22;
-      ringY += (pointerY - ringY) * 0.22;
+    const settleRing = (now: number) => {
+      const dt = lastRingTime
+        ? Math.min(0.064, Math.max(0.004, (now - lastRingTime) / 1000))
+        : 1 / 60;
+      lastRingTime = now;
+      const factor = 1 - Math.exp(-16 * dt);
+      ringX += (pointerX - ringX) * factor;
+      ringY += (pointerY - ringY) * factor;
       paintRing();
-      if (Math.abs(pointerX - ringX) > 0.4 || Math.abs(pointerY - ringY) > 0.4) {
+      if (Math.abs(pointerX - ringX) > 0.35 || Math.abs(pointerY - ringY) > 0.35) {
         ringFrame = requestAnimationFrame(settleRing);
       } else {
         ringX = pointerX;
         ringY = pointerY;
         paintRing();
         ringFrame = 0;
+        lastRingTime = 0;
       }
     };
 
     const startRing = () => {
-      if (!ringFrame) ringFrame = requestAnimationFrame(settleRing);
+      if (!ringFrame) {
+        lastRingTime = performance.now();
+        ringFrame = requestAnimationFrame(settleRing);
+      }
     };
 
     const resetIdle = () => {
@@ -92,7 +108,7 @@ export function CustomCursor() {
         layer.current?.classList.add('is-visible');
       }
       setHover(target);
-      paintDot();
+      scheduleDot();
       startRing();
       resetIdle();
     };
@@ -109,8 +125,11 @@ export function CustomCursor() {
       hovering = false;
       window.clearTimeout(idleTimer);
       layer.current?.classList.remove('is-visible', 'is-hover', 'is-idle', 'is-down');
+      if (dotFrame) cancelAnimationFrame(dotFrame);
       if (ringFrame) cancelAnimationFrame(ringFrame);
+      dotFrame = 0;
       ringFrame = 0;
+      lastRingTime = 0;
     };
 
     const down = (event: PointerEvent) => {
@@ -163,6 +182,7 @@ export function CustomCursor() {
       document.removeEventListener('pointerup', up);
       document.removeEventListener('pointerleave', hide);
       window.clearTimeout(idleTimer);
+      if (dotFrame) cancelAnimationFrame(dotFrame);
       if (ringFrame) cancelAnimationFrame(ringFrame);
       delete root.dataset.cursor;
     };

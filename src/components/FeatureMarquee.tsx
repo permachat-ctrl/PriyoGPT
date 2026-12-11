@@ -1,4 +1,4 @@
-import { useState, type PointerEvent } from 'react';
+import { memo, useEffect, useRef, useState, type PointerEvent } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import {
   ArrowUpRight,
@@ -142,15 +142,27 @@ const craftFeatures: readonly MarqueeFeature[] = [
   },
 ];
 
+let marqueeGlowFrame = 0;
+
 function updateCardGlow(event: PointerEvent<HTMLElement>) {
+  if (
+    event.pointerType !== 'mouse' ||
+    document.documentElement.dataset.motion === 'reduced' ||
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  )
+    return;
   const card = event.currentTarget;
-  const bounds = card.getBoundingClientRect();
-  if (!bounds.width || !bounds.height) return;
-  card.style.setProperty('--mx', `${((event.clientX - bounds.left) / bounds.width) * 100}%`);
-  card.style.setProperty('--my', `${((event.clientY - bounds.top) / bounds.height) * 100}%`);
+  const { clientX, clientY } = event;
+  cancelAnimationFrame(marqueeGlowFrame);
+  marqueeGlowFrame = requestAnimationFrame(() => {
+    const bounds = card.getBoundingClientRect();
+    if (!bounds.width || !bounds.height) return;
+    card.style.setProperty('--mx', `${((clientX - bounds.left) / bounds.width) * 100}%`);
+    card.style.setProperty('--my', `${((clientY - bounds.top) / bounds.height) * 100}%`);
+  });
 }
 
-function MarqueeCard({
+const MarqueeCard = memo(function MarqueeCard({
   feature,
   showLink = false,
 }: {
@@ -175,9 +187,9 @@ function MarqueeCard({
       )}
     </article>
   );
-}
+});
 
-function MarqueeRow({
+const MarqueeRow = memo(function MarqueeRow({
   items,
   direction,
 }: {
@@ -199,15 +211,35 @@ function MarqueeRow({
       </div>
     </div>
   );
-}
+});
 
 export function FeatureMarquee() {
   const [filter, setFilter] = useState<FilterMode>('all');
   const [paused, setPaused] = useState(false);
+  const sectionRef = useRef<HTMLElement>(null);
   const filteredItems = filter === 'chat' ? primaryFeatures : craftFeatures;
+
+  useEffect(() => {
+    const node = sectionRef.current;
+    if (!node || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (!entry) return;
+        node.dataset.offscreen = entry.isIntersecting ? 'false' : 'true';
+      },
+      { rootMargin: '120px 0px' },
+    );
+    observer.observe(node);
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(marqueeGlowFrame);
+    };
+  }, []);
 
   return (
     <section
+      ref={sectionRef}
       className={`hero-marquee ${paused ? 'is-paused' : ''}`}
       aria-labelledby="marquee-heading"
     >

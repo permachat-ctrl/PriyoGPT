@@ -21,6 +21,9 @@ body::before {
   inset: -14vmax;
   z-index: -2;
   pointer-events: none;
+  contain: strict;
+  will-change: transform;
+  transform: translateZ(0);
   background:
     radial-gradient(
       38% 42% at 16% 16%,
@@ -46,6 +49,8 @@ body::after {
   inset: 0;
   z-index: -1;
   pointer-events: none;
+  contain: strict;
+  transform: translateZ(0);
   opacity: 0.055;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='.55'/%3E%3C/svg%3E");
   background-size: 160px 160px;

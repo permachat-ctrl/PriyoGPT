@@ -12,6 +12,7 @@
 .chat-sidebar {
   width: 264px;
   flex: 0 0 264px;
+  contain: layout style;
   background:
     linear-gradient(180deg, rgba(var(--reflection-rgb), 0.28), transparent 34%),
     linear-gradient(196deg, rgba(var(--accent-rgb), 0.055), transparent 52%), var(--surface);
@@ -1013,6 +1014,7 @@
     radial-gradient(30% 48% at 80% 48%, rgba(var(--aurora-b), 0.24), transparent 78%);
   filter: blur(30px) saturate(118%);
   opacity: 0.86;
+  will-change: transform;
   animation: composer-ambient 11s ease-in-out infinite;
   transition: opacity 320ms var(--ease);
 }
@@ -1285,6 +1287,7 @@
   align-items: flex-start;
   gap: 14px;
   margin-bottom: 30px;
+  contain: layout style;
   animation: message-arrive 240ms var(--ease);
 }
 @keyframes message-arrive {

@@ -87,6 +87,54 @@ export function ChatPage({ conversationId }: { conversationId: string | null }) 
     }
   }, [user, store, draftKey, conversationId]);
 
+  const newChat = useCallback(() => {
+    setDrafts((current) => ({ ...current, new: '' }));
+    closeSidebar();
+    navigate('/chat', { focus: '#chat-message' });
+    requestAnimationFrame(() => document.getElementById('chat-message')?.focus());
+  }, [closeSidebar]);
+
+  const deleteConversation = useCallback(
+    (id: string) => {
+      const active = id === conversationId;
+      if (!store.delete(id)) return;
+      if (active) {
+        navigate('/chat', { focus: '#chat-message' });
+        requestAnimationFrame(() => document.getElementById('chat-message')?.focus());
+      }
+    },
+    [conversationId, store],
+  );
+
+  const renameConversation = useCallback(
+    (id: string, title: string) => {
+      store.rename(id, title);
+    },
+    [store],
+  );
+
+  const retryConversation = useCallback(() => {
+    if (conversationId) store.retry(conversationId, selectedModel);
+  }, [conversationId, selectedModel, store]);
+
+  const stopGeneration = useCallback(() => {
+    if (conversationId) store.stop(conversationId);
+  }, [conversationId, store]);
+
+  const handleDraftChange = useCallback(
+    (value: string) => {
+      setDrafts((current) => ({ ...current, [draftKey]: value }));
+    },
+    [draftKey],
+  );
+
+  const handleModelChange = useCallback(
+    (model: 'standard' | 'pro' | 'max') => {
+      setSelectedModels((current) => ({ ...current, [draftKey]: model }));
+    },
+    [draftKey],
+  );
+
   if (status === 'loading') {
     return (
       <div className="chat-shell">
@@ -113,22 +161,6 @@ export function ChatPage({ conversationId }: { conversationId: string | null }) 
       input.focus();
       input.setSelectionRange(prompt.length, prompt.length);
     });
-  };
-
-  const newChat = () => {
-    setDrafts((current) => ({ ...current, new: '' }));
-    closeSidebar();
-    navigate('/chat', { focus: '#chat-message' });
-    requestAnimationFrame(() => document.getElementById('chat-message')?.focus());
-  };
-
-  const deleteConversation = (id: string) => {
-    const active = id === conversationId;
-    if (!store.delete(id)) return;
-    if (active) {
-      navigate('/chat', { focus: '#chat-message' });
-      requestAnimationFrame(() => document.getElementById('chat-message')?.focus());
-    }
   };
 
   const send = () => {
@@ -158,9 +190,7 @@ export function ChatPage({ conversationId }: { conversationId: string | null }) 
         modalOpen={signInModalOpen}
         onClose={closeSidebar}
         onNewChat={newChat}
-        onRename={(id, title) => {
-          store.rename(id, title);
-        }}
+        onRename={renameConversation}
         onDelete={deleteConversation}
       />
       <main
@@ -223,7 +253,7 @@ export function ChatPage({ conversationId }: { conversationId: string | null }) 
             request={request}
             configured={configured}
             saved={storageAvailable}
-            onRetry={() => store.retry(conversation.id, selectedModel)}
+            onRetry={retryConversation}
           />
         ) : (
           <div
@@ -319,17 +349,13 @@ export function ChatPage({ conversationId }: { conversationId: string | null }) 
         {!missingConversation && (
           <ChatComposer
             value={drafts[draftKey] ?? ''}
-            onChange={(value) => setDrafts((current) => ({ ...current, [draftKey]: value }))}
+            onChange={handleDraftChange}
             onSend={send}
-            onStop={() => {
-              if (conversationId) store.stop(conversationId);
-            }}
+            onStop={stopGeneration}
             generating={generating}
             configured={configured}
             model={selectedModel}
-            onModelChange={(model) =>
-              setSelectedModels((current) => ({ ...current, [draftKey]: model }))
-            }
+            onModelChange={handleModelChange}
           />
         )}
       </main>

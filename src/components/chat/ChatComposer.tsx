@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type KeyboardEvent } from 'react';
+import { memo, useLayoutEffect, useRef, type KeyboardEvent } from 'react';
 import { ArrowUp, Square } from 'lucide-react';
 import { GlassButton } from '../ui/GlassButton';
 import { ModelSelector } from './ModelSelector';
@@ -15,7 +15,7 @@ type Props = {
   onModelChange: (model: 'standard' | 'pro' | 'max') => void;
 };
 
-export function ChatComposer({
+export const ChatComposer = memo(function ChatComposer({
   value,
   onChange,
   onSend,
@@ -34,27 +34,38 @@ export function ChatComposer({
     const mirror = measurement.current;
     if (!element || !mirror) return;
 
+    let minHeight = 36;
+    let maxHeight = 240;
+    const updateLimits = () => {
+      const styles = getComputedStyle(element);
+      minHeight = parseFloat(styles.minHeight) || 36;
+      maxHeight = parseFloat(styles.maxHeight) || 240;
+    };
+
     // Measure separately so resizing never collapses the focused textarea or resets its scroll.
     const resize = () => {
-      const styles = getComputedStyle(element);
-      const height = Math.min(
-        parseFloat(styles.maxHeight),
-        Math.max(parseFloat(styles.minHeight), mirror.scrollHeight),
-      );
+      const height = Math.min(maxHeight, Math.max(minHeight, mirror.scrollHeight));
       // Growing should land immediately; only a shrink eases back down. Animating
       // growth leaves the visible box behind the text for a frame or two.
       if (height > element.offsetHeight) element.style.transition = 'none';
       else element.style.removeProperty('transition');
       element.style.height = `${height}px`;
     };
+    const onViewportResize = () => {
+      updateLimits();
+      resize();
+    };
+    updateLimits();
     resizeRef.current = resize;
     resize();
     const observer = new ResizeObserver(resize);
     observer.observe(mirror);
-    window.addEventListener('resize', resize);
+    window.addEventListener('resize', onViewportResize);
+    window.visualViewport?.addEventListener('resize', onViewportResize);
     return () => {
       observer.disconnect();
-      window.removeEventListener('resize', resize);
+      window.removeEventListener('resize', onViewportResize);
+      window.visualViewport?.removeEventListener('resize', onViewportResize);
       resizeRef.current = () => {};
     };
   }, []);
@@ -168,4 +179,4 @@ export function ChatComposer({
       </p>
     </div>
   );
-}
+});

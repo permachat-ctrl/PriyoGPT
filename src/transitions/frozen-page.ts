@@ -24,23 +24,36 @@ export function freezePage(root: HTMLElement, width: number, height: number): Fr
   snapshot.style.left = `${bounds.left}px`;
   snapshot.style.top = `${bounds.top}px`;
 
+  const allAnimations = root.getAnimations({ subtree: true });
+  const animatedTargets = new Set<Element>();
+  for (const animation of allAnimations) {
+    const target = animation.effect instanceof KeyframeEffect ? animation.effect.target : null;
+    if (target instanceof Element) animatedTargets.add(target);
+  }
+  const hoveredTargets = new Set<Element>(root.querySelectorAll(':hover'));
+  if (root.matches(':hover')) hoveredTargets.add(root);
+
   const originals = [root, ...root.querySelectorAll<HTMLElement | SVGElement>('*')];
   const copies = [snapshot, ...snapshot.querySelectorAll<HTMLElement | SVGElement>('*')];
   const scrollPositions: { element: Element; top: number; left: number }[] = [];
+  const styleProperties = [
+    'transform',
+    'opacity',
+    'filter',
+    'box-shadow',
+    'background-color',
+    'border-color',
+  ] as const;
+
   for (let index = 0; index < originals.length; index++) {
     const original = originals[index];
     const copy = copies[index];
-    const style = getComputedStyle(original);
-    if (style.animationName !== 'none' || original.matches(':hover')) {
-      for (const property of [
-        'transform',
-        'opacity',
-        'filter',
-        'box-shadow',
-        'background-color',
-        'border-color',
-      ]) {
-        copy.style.setProperty(property, style.getPropertyValue(property), 'important');
+    if (animatedTargets.has(original) || hoveredTargets.has(original)) {
+      const style = getComputedStyle(original);
+      if (style.animationName !== 'none' || hoveredTargets.has(original)) {
+        for (const property of styleProperties) {
+          copy.style.setProperty(property, style.getPropertyValue(property), 'important');
+        }
       }
     }
     if (original instanceof HTMLTextAreaElement && copy instanceof HTMLTextAreaElement)
@@ -58,9 +71,7 @@ export function freezePage(root: HTMLElement, width: number, height: number): Fr
   }
   frame.append(snapshot);
 
-  const animations = root
-    .getAnimations({ subtree: true })
-    .filter((animation) => animation.playState === 'running');
+  const animations = allAnimations.filter((animation) => animation.playState === 'running');
   animations.forEach((animation) => animation.pause());
   return {
     frame,

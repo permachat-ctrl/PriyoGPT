@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   Home,
@@ -50,7 +50,7 @@ function groupConversations(conversations: Conversation[]) {
   return groups.filter((group) => group.conversations.length);
 }
 
-export function ChatSidebar({
+export const ChatSidebar = memo(function ChatSidebar({
   conversations,
   activeId,
   open,
@@ -75,11 +75,19 @@ export function ChatSidebar({
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const normalizedQuery = query.trim().toLowerCase();
-  const visibleConversations = normalizedQuery
-    ? conversations.filter((conversation) =>
-        conversation.title.toLowerCase().includes(normalizedQuery),
-      )
-    : conversations;
+  const visibleConversations = useMemo(
+    () =>
+      normalizedQuery
+        ? conversations.filter((conversation) =>
+            conversation.title.toLowerCase().includes(normalizedQuery),
+          )
+        : conversations,
+    [conversations, normalizedQuery],
+  );
+  const groupedConversations = useMemo(
+    () => groupConversations(visibleConversations),
+    [visibleConversations],
+  );
   const visibleCount = visibleConversations.length;
 
   useEffect(() => {
@@ -325,7 +333,7 @@ export function ChatSidebar({
           tabIndex={visibleConversations.length ? undefined : 0}
         >
           {visibleConversations.length ? (
-            groupConversations(visibleConversations).map((group) => (
+            groupedConversations.map((group) => (
               <section
                 key={group.label}
                 className="history-group"
@@ -534,4 +542,4 @@ export function ChatSidebar({
       </aside>
     </>
   );
-}
+});

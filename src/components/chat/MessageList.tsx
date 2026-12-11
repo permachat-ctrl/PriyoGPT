@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { memo, useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowDown, CircleAlert, Plug, RotateCcw } from 'lucide-react';
 import { Logo } from '../ui/Logo';
 import { GlassButton } from '../ui/GlassButton';
@@ -15,7 +15,13 @@ type Props = {
   onRetry: () => void;
 };
 
-export function MessageList({ conversation, request, configured, saved, onRetry }: Props) {
+export const MessageList = memo(function MessageList({
+  conversation,
+  request,
+  configured,
+  saved,
+  onRetry,
+}: Props) {
   const scrollArea = useRef<HTMLDivElement>(null);
   const nearBottom = useRef(true);
   const previousCount = useRef(0);
@@ -27,7 +33,9 @@ export function MessageList({ conversation, request, configured, saved, onRetry 
   const scrollIfNearBottom = useCallback(() => {
     const area = scrollArea.current;
     if (!area || !nearBottom.current) return;
-    area.scrollTo({ top: area.scrollHeight, behavior: 'auto' });
+    if (area.scrollTop + area.clientHeight < area.scrollHeight - 1) {
+      area.scrollTop = area.scrollHeight;
+    }
   }, []);
 
   useLayoutEffect(() => {
@@ -56,7 +64,8 @@ export function MessageList({ conversation, request, configured, saved, onRetry 
           const area = scrollArea.current;
           if (!area) return;
           nearBottom.current = area.scrollHeight - area.scrollTop - area.clientHeight < 100;
-          setShowScrollButton(!nearBottom.current);
+          const shouldShow = !nearBottom.current;
+          setShowScrollButton((prev) => (prev === shouldShow ? prev : shouldShow));
         }}
       >
         <div className="message-column">
@@ -162,9 +171,9 @@ export function MessageList({ conversation, request, configured, saved, onRetry 
       )}
     </div>
   );
-}
+});
 
-function MessageItem({
+const MessageItem = memo(function MessageItem({
   message,
   isStreaming,
   generating,
@@ -224,4 +233,4 @@ function MessageItem({
       </div>
     </article>
   );
-}
+});

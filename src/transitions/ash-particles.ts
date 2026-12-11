@@ -40,30 +40,53 @@ export function collectAshSources(root: HTMLElement, width: number, height: numb
   const sources: Source[] = [];
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   const range = document.createRange();
+  const parentCache = new Map<Element, { color: string } | null>();
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     const parent = node.parentElement;
-    if (
-      !parent ||
-      !node.textContent?.trim() ||
-      parent.closest('svg, [aria-hidden="true"], .sr-only, .skip-link')
-    )
-      continue;
-    const style = getComputedStyle(parent);
-    if (style.visibility !== 'visible' || style.display === 'none') continue;
+    if (!parent || !node.textContent?.trim()) continue;
+    let cached = parentCache.get(parent);
+    if (cached === undefined) {
+      if (parent.closest('svg, [aria-hidden="true"], .sr-only, .skip-link')) {
+        cached = null;
+      } else {
+        const parentRect = parent.getBoundingClientRect();
+        if (
+          parentRect.bottom < -40 ||
+          parentRect.top > height + 40 ||
+          parentRect.right < -40 ||
+          parentRect.left > width + 40
+        ) {
+          cached = null;
+        } else {
+          const style = getComputedStyle(parent);
+          cached =
+            style.visibility === 'visible' && style.display !== 'none'
+              ? { color: style.color }
+              : null;
+        }
+      }
+      parentCache.set(parent, cached);
+    }
+    if (!cached) continue;
     range.selectNodeContents(node);
     for (const rect of range.getClientRects()) {
       const box = visibleBox(rect, width, height);
       if (box.width < 2 || box.height < 2) continue;
-      sources.push({ ...box, color: style.color, weight: box.width * box.height });
+      sources.push({ ...box, color: cached.color, weight: box.width * box.height });
     }
   }
+  const sculptureColor = getComputedStyle(document.documentElement)
+    .getPropertyValue('--sculpture-dark')
+    .trim();
   for (const svg of root.querySelectorAll<SVGElement>('.glass-bloom, .logo-mark')) {
     const box = visibleBox(svg.getBoundingClientRect(), width, height);
     if (box.width < 3 || box.height < 3) continue;
-    const color = getComputedStyle(document.documentElement)
-      .getPropertyValue('--sculpture-dark')
-      .trim();
-    sources.push({ ...box, color, weight: box.width * box.height * 0.5, sculpture: true });
+    sources.push({
+      ...box,
+      color: sculptureColor,
+      weight: box.width * box.height * 0.5,
+      sculpture: true,
+    });
   }
   return sources;
 }
@@ -122,10 +145,14 @@ export function createAshParticles(
     });
   }
 
+  // Group particles by color so Canvas2D avoids re-parsing fillStyle thousands of times per frame.
+  particles.sort((a, b) => (a.color < b.color ? -1 : a.color > b.color ? 1 : 0));
+
   return {
     count,
     draw(context: CanvasRenderingContext2D, elapsed: number) {
       context.clearRect(0, 0, width, height);
+      let lastColor = '';
       for (const particle of particles) {
         const age = (elapsed - particle.birth) / particle.life;
         if (age <= 0 || age >= 1) continue;
@@ -137,8 +164,12 @@ export function createAshParticles(
           particle.y + particle.vy * travel + Math.sin(age * 4 + particle.flutter) * 5 * age;
         const size = particle.size * particle.depth * (1 - age * 0.55);
         const angle = particle.rotation + particle.spin * age;
-        context.globalAlpha = particle.opacity * Math.min(1, age * 14) * Math.pow(1 - age, 1.1);
-        context.fillStyle = particle.color;
+        context.globalAlpha =
+          particle.opacity * Math.min(1, age * 14) * (1 - age) * (1 - 0.1 * age);
+        if (particle.color !== lastColor) {
+          lastColor = particle.color;
+          context.fillStyle = lastColor;
+        }
         const cosine = Math.cos(angle) * size;
         const sine = Math.sin(angle) * size;
         context.beginPath();

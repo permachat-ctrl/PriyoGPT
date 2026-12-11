@@ -194,9 +194,9 @@ export async function dissolveNavigation(commit: () => void, origin?: Point, foc
       const maskImage = new Image();
       maskImage.src = field.image;
       maskReady = maskImage.decode().catch(() => undefined);
+      frozen.frame.style.filter = `url("#${erosion.id}")`;
       // Erode the outgoing page into ash cleanly before fading the destination in.
       draw = (elapsed) => {
-        frozen!.frame.style.filter = `url("#${erosion.id}")`;
         const progress = Math.min(1, elapsed / erosionDuration);
         erosion.gate.setAttribute(
           'values',

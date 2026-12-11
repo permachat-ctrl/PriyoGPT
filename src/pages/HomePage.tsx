@@ -28,12 +28,11 @@ function isReducedMotion() {
   );
 }
 
-function updatePrincipleGlow(event: ReactPointerEvent<HTMLElement>) {
-  const card = event.currentTarget;
+function updateGlowCoordinates(card: HTMLElement, clientX: number, clientY: number) {
   const bounds = card.getBoundingClientRect();
   if (!bounds.width || !bounds.height) return;
-  card.style.setProperty('--mx', `${((event.clientX - bounds.left) / bounds.width) * 100}%`);
-  card.style.setProperty('--my', `${((event.clientY - bounds.top) / bounds.height) * 100}%`);
+  card.style.setProperty('--mx', `${((clientX - bounds.left) / bounds.width) * 100}%`);
+  card.style.setProperty('--my', `${((clientY - bounds.top) / bounds.height) * 100}%`);
 }
 
 export function HomePage() {
@@ -41,21 +40,43 @@ export function HomePage() {
   const hero = useRef<HTMLElement>(null);
   const experience = useRef<HTMLElement>(null);
   const closing = useRef<HTMLElement>(null);
+  const glowFrame = useRef(0);
   useReveal(page);
+
+  const handlePrinciplePointerMove = (event: ReactPointerEvent<HTMLElement>) => {
+    if (event.pointerType !== 'mouse' || isReducedMotion()) return;
+    const card = event.currentTarget;
+    const { clientX, clientY } = event;
+    cancelAnimationFrame(glowFrame.current);
+    glowFrame.current = requestAnimationFrame(() => {
+      updateGlowCoordinates(card, clientX, clientY);
+    });
+  };
+
+  useEffect(() => () => cancelAnimationFrame(glowFrame.current), []);
 
   useEffect(() => {
     const node = hero.current;
     if (!node) return;
     let frame = 0;
+    let bounds = node.getBoundingClientRect();
+    const measure = () => {
+      bounds = node.getBoundingClientRect();
+    };
+    const observer =
+      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : undefined;
+    observer?.observe(node);
+    window.addEventListener('resize', measure, { passive: true });
     const track = (event: PointerEvent) => {
+      if (event.pointerType !== 'mouse') return;
+      const { clientX, clientY } = event;
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
-        const bounds = node.getBoundingClientRect();
         if (!bounds.width || !bounds.height) return;
-        const rx = (event.clientX - bounds.left) / bounds.width;
-        const ry = (event.clientY - bounds.top) / bounds.height;
-        node.style.setProperty('--hero-x', `${rx * 100}%`);
-        node.style.setProperty('--hero-y', `${ry * 100}%`);
+        const rx = (clientX - bounds.left) / bounds.width;
+        const ry = (clientY - bounds.top) / bounds.height;
+        node.style.setProperty('--hero-x', `${(rx * 100).toFixed(2)}%`);
+        node.style.setProperty('--hero-y', `${(ry * 100).toFixed(2)}%`);
         if (isReducedMotion()) {
           node.style.setProperty('--hero-px', '0');
           node.style.setProperty('--hero-py', '0');
@@ -66,12 +87,17 @@ export function HomePage() {
       });
     };
     const resetPointer = () => {
+      cancelAnimationFrame(frame);
       node.style.setProperty('--hero-px', '0');
       node.style.setProperty('--hero-py', '0');
     };
-    node.addEventListener('pointermove', track);
+    node.addEventListener('pointerenter', measure, { passive: true });
+    node.addEventListener('pointermove', track, { passive: true });
     node.addEventListener('pointerleave', resetPointer);
     return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', measure);
+      node.removeEventListener('pointerenter', measure);
       node.removeEventListener('pointermove', track);
       node.removeEventListener('pointerleave', resetPointer);
       cancelAnimationFrame(frame);
@@ -82,68 +108,125 @@ export function HomePage() {
     const root = page.current;
     if (!root) return;
     let frame = 0;
+    const marqueeEl = root.querySelector<HTMLElement>('.hero-marquee');
+    const lastValues = new Map<HTMLElement, Record<string, string>>();
 
-    const updateScroll = () => {
+    const setVar = (el: HTMLElement | null, name: string, value: string) => {
+      if (!el) return;
+      let cache = lastValues.get(el);
+      if (!cache) {
+        cache = {};
+        lastValues.set(el, cache);
+      }
+      if (cache[name] === value) return;
+      cache[name] = value;
+      el.style.setProperty(name, value);
+    };
+
+    type Metrics = {
+      maxScroll: number;
+      viewportHeight: number;
+      heroTop: number;
+      heroHeight: number;
+      marqueeCenter: number;
+      expTop: number;
+      expHeight: number;
+      closingTop: number;
+    };
+
+    const readMetrics = (): Metrics => {
+      const scrollY = window.scrollY;
+      const viewportHeight = window.innerHeight;
+      const heroRect = hero.current?.getBoundingClientRect();
+      const marqueeRect = marqueeEl?.getBoundingClientRect();
+      const expRect = experience.current?.getBoundingClientRect();
+      const closingRect = closing.current?.getBoundingClientRect();
+      return {
+        maxScroll: Math.max(1, document.documentElement.scrollHeight - viewportHeight),
+        viewportHeight,
+        heroTop: heroRect ? heroRect.top + scrollY : 0,
+        heroHeight: heroRect ? Math.max(1, heroRect.height) : 1,
+        marqueeCenter: marqueeRect ? marqueeRect.top + scrollY + marqueeRect.height * 0.5 : 0,
+        expTop: expRect ? expRect.top + scrollY : 0,
+        expHeight: expRect ? expRect.height : 0,
+        closingTop: closingRect ? closingRect.top + scrollY : 0,
+      };
+    };
+
+    let metrics = readMetrics();
+
+    const applyScroll = () => {
       frame = 0;
-      const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-      const pageProgress = clamp(window.scrollY / maxScroll, 0, 1);
-      root.style.setProperty('--page-scroll', pageProgress.toFixed(4));
+      const scrollY = window.scrollY;
+      const pageProgress = clamp(scrollY / metrics.maxScroll, 0, 1);
+      setVar(root, '--page-scroll', pageProgress.toFixed(4));
 
       if (isReducedMotion()) {
-        hero.current?.style.setProperty('--hero-progress', '0');
-        root.style.setProperty('--marquee-scroll', '0');
-        experience.current?.style.setProperty('--experience-scroll', '0.5');
-        closing.current?.style.setProperty('--closing-progress', '0');
+        setVar(hero.current, '--hero-progress', '0');
+        setVar(root, '--marquee-scroll', '0');
+        setVar(experience.current, '--experience-scroll', '0.5');
+        setVar(closing.current, '--closing-progress', '0');
         return;
       }
 
       if (hero.current) {
-        const heroBounds = hero.current.getBoundingClientRect();
-        const heroProgress = clamp(-heroBounds.top / Math.max(1, heroBounds.height), 0, 1);
-        hero.current.style.setProperty('--hero-progress', heroProgress.toFixed(4));
+        const heroProgress = clamp((scrollY - metrics.heroTop) / metrics.heroHeight, 0, 1);
+        setVar(hero.current, '--hero-progress', heroProgress.toFixed(4));
       }
 
-      const marqueeEl = root.querySelector<HTMLElement>('.hero-marquee');
       if (marqueeEl) {
-        const marqueeBounds = marqueeEl.getBoundingClientRect();
-        const centerOffset =
-          window.innerHeight * 0.5 - (marqueeBounds.top + marqueeBounds.height * 0.5);
-        const marqueeScroll = clamp(centerOffset / Math.max(1, window.innerHeight * 0.75), -1, 1);
-        root.style.setProperty('--marquee-scroll', marqueeScroll.toFixed(4));
+        const centerOffset = metrics.viewportHeight * 0.5 - (metrics.marqueeCenter - scrollY);
+        const marqueeScroll = clamp(
+          centerOffset / Math.max(1, metrics.viewportHeight * 0.75),
+          -1,
+          1,
+        );
+        setVar(root, '--marquee-scroll', marqueeScroll.toFixed(4));
       }
 
       if (experience.current) {
-        const expBounds = experience.current.getBoundingClientRect();
+        const expTopInViewport = metrics.expTop - scrollY;
         const expProgress = clamp(
-          (window.innerHeight - expBounds.top) / Math.max(1, window.innerHeight + expBounds.height),
+          (metrics.viewportHeight - expTopInViewport) /
+            Math.max(1, metrics.viewportHeight + metrics.expHeight),
           0,
           1,
         );
-        experience.current.style.setProperty('--experience-scroll', expProgress.toFixed(4));
+        setVar(experience.current, '--experience-scroll', expProgress.toFixed(4));
       }
 
       if (closing.current) {
-        const closingBounds = closing.current.getBoundingClientRect();
+        const closingTopInViewport = metrics.closingTop - scrollY;
         const closingProgress = clamp(
-          1 - closingBounds.top / Math.max(1, window.innerHeight),
+          1 - closingTopInViewport / Math.max(1, metrics.viewportHeight),
           0,
           1,
         );
-        closing.current.style.setProperty('--closing-progress', closingProgress.toFixed(4));
+        setVar(closing.current, '--closing-progress', closingProgress.toFixed(4));
       }
     };
 
     const onScroll = () => {
       if (frame) return;
-      frame = requestAnimationFrame(updateScroll);
+      frame = requestAnimationFrame(applyScroll);
     };
 
-    updateScroll();
+    const onResize = () => {
+      metrics = readMetrics();
+      onScroll();
+    };
+
+    const resizeObserver =
+      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(onResize) : undefined;
+    resizeObserver?.observe(root);
+
+    applyScroll();
     window.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('resize', onScroll, { passive: true });
+    window.addEventListener('resize', onResize, { passive: true });
     return () => {
+      resizeObserver?.disconnect();
       window.removeEventListener('scroll', onScroll);
-      window.removeEventListener('resize', onScroll);
+      window.removeEventListener('resize', onResize);
       cancelAnimationFrame(frame);
     };
   }, []);
@@ -277,7 +360,7 @@ export function HomePage() {
             className="principle-card"
             data-reveal
             data-reveal-delay="0"
-            onPointerMove={updatePrincipleGlow}
+            onPointerMove={handlePrinciplePointerMove}
           >
             <div className="feature-illustration illustration-space" aria-hidden="true">
               <div className="space-square space-square-back" />
@@ -297,7 +380,7 @@ export function HomePage() {
             className="principle-card"
             data-reveal
             data-reveal-delay="1"
-            onPointerMove={updatePrincipleGlow}
+            onPointerMove={handlePrinciplePointerMove}
           >
             <div className="feature-illustration illustration-glass" aria-hidden="true">
               <div className="glass-swatch swatch-back" />
@@ -317,7 +400,7 @@ export function HomePage() {
             className="principle-card"
             data-reveal
             data-reveal-delay="2"
-            onPointerMove={updatePrincipleGlow}
+            onPointerMove={handlePrinciplePointerMove}
           >
             <div className="feature-illustration illustration-personal" aria-hidden="true">
               <div className="mini-control glass">
